@@ -10,9 +10,17 @@ test('a capture anywhere suppresses all quiet moves',()=>{const actions=getLegal
 test('complete multi-jump path is the atomic action',()=>{const s=position({9:1,14:3,23:3,32:4});assert.deepEqual(getLegalActions(s).map(a=>a.id),['j:09x18x27']);assert.throws(()=>applyAction(s,'j:09x18'));const next=applyAction(s,'j:09x18x27');assert.equal(next.board[26],1);assert.equal(next.board[13],0);assert.equal(next.board[22],0);assert.equal(next.ply,1);});
 test('branching capture paths are both available',()=>{const s=position({9:1,14:3,22:3,23:3,32:4});assert.deepEqual(getLegalActions(s).map(a=>a.id),['j:09x18x25','j:09x18x27']);});
 test('a shorter complete capture is legal; there is no maximum-capture rule',()=>{const s=position({9:1,12:1,14:3,16:3,22:3,32:4});const a=getLegalActions(s);assert(a.some(x=>x.captured.length===1));assert(a.some(x=>x.captured.length===2));});
-test('red men cannot capture backward',()=>{const a=getLegalActions(position({18:1,14:3,32:4}));assert(a.every(a=>!a.captured.length));assert(!a.some(a=>a.path.at(-1)===9));});
-test('white men capture only toward decreasing rows',()=>{assert(getLegalActions(position({9:1,14:3,32:4},'white')).some(a=>a.id==='j:14x05'));});
-test('king can capture backward',()=>{assert(getLegalActions(position({18:2,14:3,32:4})).some(a=>a.id==='j:18x09'));});
+test('jump directions depend on the color and rank of the piece', () => {
+  const cases = [
+    ['red man with a backward jump blocked by the rules', {18:1,14:3,32:4}, 'red', ['m:18-22','m:18-23']],
+    ['white man with forward and backward opportunities', {9:1,14:3,18:1,32:4}, 'white', ['j:14x05']],
+    ['king with a jump in each direction', {14:3,18:2,23:3,32:4}, 'red', ['j:18x09','j:18x27']],
+  ];
+  for (const [name,pieces,side,expected] of cases) {
+    const actions = getLegalActions(position(pieces, side));
+    assert.deepEqual(actions.map(action => action.id), expected, name);
+  }
+});
 test('kings do not fly',()=>{const a=getLegalActions(position({10:2,32:4}));assert(a.every(a=>Math.abs(coords(a.path[1])[0]-coords(10)[0])===1));});
 test('crowning ends a capture even when the new king could jump',()=>{const s=position({22:1,26:3,27:3});const a=getLegalActions(s);assert.deepEqual(a.map(a=>a.id),['j:22x31']);const next=applyAction(s,a[0].id);assert.equal(next.board[30],2);assert.equal(next.toMove,'white');assert.equal(next.board[26],3);});
 test('quiet move crowns and ends turn',()=>{const s=position({25:1,4:4});const a=getLegalActions(s).find(a=>a.path.at(-1)===29);assert(a.promotes);assert.equal(applyAction(s,a.id).board[28],2);});
