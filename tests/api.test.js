@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import { client,testEnv,mockJev } from './helpers.js';
 import { verifyReplay } from '../public/lib/audit.js';
-import { maintenance } from '../server/matches.js';
+import { advanceMatch, maintenance } from '../server/matches.js';
 const newBody=(extra={})=>({gameId:'typecheckers',opponent:'local',mode:'casual',difficulty:'easy',requestId:crypto.randomUUID(),...extra});
 async function setup(extra={}){const t=await testEnv(extra),c=await client(t);await c.request('/api/me');return {t,c};}
 async function fakeLogin(t){const time=Date.now();t.DB.db.prepare('INSERT INTO users(id,discord_id,display_name,created_at,last_seen) VALUES (?,?,?,?,?)').run('user1','1234567890','Test player',time,time);t.DB.db.prepare('UPDATE sessions SET user_id=?').run('user1');}
@@ -49,16 +49,46 @@ test('browser telemetry requires consent and cannot submit arbitrary payloads',a
  const op=t.DB.db.prepare("SELECT payload_json FROM operations WHERE kind='browser_telemetry'").get();assert(!op.payload_json.includes('secret'));t.DB.close();});
 test('admin analytics require a distinct bearer credential',async()=>{const {t,c}=await setup({ANALYTICS_ADMIN_TOKEN:'operator-test-token'});assert.equal((await c.request('/api/analytics/admin')).status,403);assert.equal((await c.request('/api/analytics/admin',{headers:{authorization:'Bearer operator-test-token'}})).status,200);t.DB.close();});
 test('content security policy and no-store protect API responses',async()=>{const {t,c}=await setup(),r=await c.request('/api/me');assert(r.response.headers.get('content-security-policy').includes("script-src 'self'"));assert.equal(r.response.headers.get('cache-control'),'no-store');assert.equal(r.response.headers.get('referrer-policy'),'no-referrer');t.DB.close();});
-test('expired lease discards late Jev result without a second move',async()=>{
- let calls=0,resolveFirst;const {t,c}=await setup({TYPESAFE_API_KEY:'test',FETCH:async(_url,init)=>{
-   const response=new Response(JSON.stringify(mockJev(JSON.parse(init.body))));
-   if(++calls===1)return new Promise(resolve=>{resolveFirst=()=>resolve(response);});return response;
- }});
- const id=(await c.request('/api/matches',{method:'POST',body:newBody({opponent:'jev'})})).data.id;
- await c.request(`/api/matches/${id}/actions`,{method:'POST',body:{expectedRevision:0,requestId:crypto.randomUUID(),actionId:'m:09-13'}});
- while(!resolveFirst)await new Promise(resolve=>setTimeout(resolve,1));
- t.DB.db.prepare('UPDATE matches SET lease_until=? WHERE id=?').run(Date.now()-1,id);
- const {advanceMatch}=await import('../server/matches.js');await advanceMatch(id,t.env);resolveFirst();await t.drain();
- assert.equal((await c.request(`/api/matches/${id}`)).data.revision,2);
- assert.equal(t.DB.db.prepare("SELECT COUNT(*) AS n FROM operations WHERE kind='stale_decision_discarded'").get().n,1);t.DB.close();
+test('expired lease discards the late Jev result', {timeout: 5000}, async context => {
+ const firstRequest = Promise.withResolvers();
+ const releaseFirstResponse = Promise.withResolvers();
+ let calls = 0;
+ const {t, c} = await setup({
+  TYPESAFE_API_KEY: 'test',
+  FETCH: async (_url, init) => {
+   if (++calls === 1) {
+    firstRequest.resolve(true);
+    await releaseFirstResponse.promise;
+   }
+   return new Response(JSON.stringify(mockJev(JSON.parse(init.body))));
+  },
+ });
+ context.signal.addEventListener('abort', () => firstRequest.resolve(false), {once: true});
+ context.after(async () => {
+  releaseFirstResponse.resolve();
+  try {
+   await t.drain();
+  } finally {
+   t.DB.close();
+  }
+ });
+
+ const start = await c.request('/api/matches', {method: 'POST', body: newBody({opponent: 'jev'})});
+ assert.equal(start.status, 201);
+ const path = `/api/matches/${start.data.id}`;
+ const move = await c.request(`${path}/actions`, {
+  method: 'POST', body: {expectedRevision: 0, requestId: crypto.randomUUID(), actionId: 'm:09-13'},
+ });
+ assert.equal(move.status, 200);
+ assert.equal(await firstRequest.promise, true, 'the first provider request started');
+
+ t.DB.db.prepare('UPDATE matches SET lease_until=? WHERE id=?').run(Date.now() - 1, start.data.id);
+ await advanceMatch(start.data.id, t.env);
+ releaseFirstResponse.resolve();
+ await t.drain();
+
+ assert.equal(calls, 2);
+ assert.equal((await c.request(path)).data.revision, 2);
+ assert.equal(t.DB.db.prepare("SELECT COUNT(*) AS n FROM events WHERE match_id=? AND kind='move'").get(start.data.id).n, 2);
+ assert.equal(t.DB.db.prepare("SELECT COUNT(*) AS n FROM operations WHERE kind='stale_decision_discarded'").get().n, 1);
 });
