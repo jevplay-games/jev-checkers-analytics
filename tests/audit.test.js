@@ -11,13 +11,29 @@ async function fixture(){
   evidence:i%2?{source:'local',model:null,totalMs:i*10,searchMs:5,searchedNodes:10,completedDepth:1,legalCount:7,evaluatedCount:7,attempts:[],candidates:[]}: {},turnMs:100,preHash:await hashState(state),postHash:await hashState(next)},head);events.push(e);head=e.eventHash;state=next;}
  return {format:'jev-typecheckers-audit',version:1,manifest,events,finalState:state,finalHash:head,outcome:null};
 }
-test('complete audit record verifies offline without network',async()=>{const r=await fixture(),v=await verifyReplay(r);assert(v.valid);assert.equal(v.eventCount,4);assert.deepEqual(v.state,r.finalState);});
-for(const [name,change]of Object.entries({
- 'action tamper':r=>r.events[0].action.id='m:01-32', 'evidence tamper':r=>r.events[1].evidence.totalMs=999,
- 'missing event':r=>r.events.splice(1,1), 'outcome tamper':r=>r.outcome={winner:'red',reason:'blocked'},
- 'profile tamper':r=>r.manifest.profile.nodes=5, 'final-state tamper':r=>r.finalState.board[0]=0,
- 'wrong chain head':r=>r.finalHash='0'.repeat(64)
-}))test(`detects ${name}`,async()=>{const r=await fixture();change(r);await assert.rejects(()=>verifyReplay(r));});
+test('offline verification identifies changes to the replay chain and summary', async () => {
+ const original = await fixture();
+ const verified = await verifyReplay(original);
+ assert.equal(verified.valid, true);
+ assert.equal(verified.eventCount, 4);
+ assert.deepEqual(verified.state, original.finalState);
+
+ const cases = [
+  ['action', replay => { replay.events[0].action.id = 'm:01-32'; }, /Event hash mismatch at 1/],
+  ['evidence', replay => { replay.events[1].evidence.totalMs = 999; }, /Event hash mismatch at 2/],
+  ['missing move', replay => { replay.events.splice(1, 1); }, /Broken event sequence at 2/],
+  ['profile', replay => { replay.manifest.profile.nodes = 5; }, /Broken event sequence at 1/],
+  ['outcome', replay => { replay.outcome = {winner: 'red', reason: 'blocked'}; }, /Outcome mismatch/],
+  ['invalid final board', replay => { replay.finalState.board[0] = 0; }, /Current position is missing from repetition table/],
+  ['different valid final board', replay => { replay.finalState = replay.manifest.initialState; }, /Final state mismatch/],
+  ['chain head', replay => { replay.finalHash = '0'.repeat(64); }, /Final chain head mismatch/],
+ ];
+ for (const [label, change, diagnostic] of cases) {
+  const changed = structuredClone(original);
+  change(changed);
+  await assert.rejects(() => verifyReplay(changed), diagnostic, label);
+ }
+});
 test('metrics account for all recorded moves and snapshots',async()=>{const a=analyzeReplay(await fixture());assert.equal(a.turns,4);assert.equal(a.moves.length,4);assert.equal(a.points.length,5);assert.equal(a.heatmaps.landings.reduce((a,b)=>a+b),4);assert.equal(a.timing.opponent.count,2);assert.equal(a.sourceCounts.local,2);assert.equal(a.jev.calls,0);assert.equal(a.jev.costUSD,null);});
 test('percentiles are interpolated and empty metrics remain unknown',()=>{assert.deepEqual(distribution([]),{count:0,sum:0,min:null,max:null,mean:null,p50:null,p90:null,p95:null,p99:null});assert.equal(distribution([1,2,3,4]).p50,2.5);assert.equal(distribution([NaN,10]).mean,10);});
 test('CSV prevents formula injection but preserves numeric negative values',()=>{const text=toCSV([{name:'=HYPERLINK("bad")',value:-5,other:' normal'},{name:'  +formula',value:2}]);assert(text.includes("'=HYPERLINK"));assert(text.includes('"-5"'));assert(text.includes("'  +formula"));});
