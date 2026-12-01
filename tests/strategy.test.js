@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import { createInitialState,applyAction,getLegalActions } from '../public/games/checkers/rules.js';
-import { profileFor,searchCandidates,rankCandidates,chooseLocalAction,features } from '../public/games/checkers/strategy.js';
-import { buildRequest,validateAnswers,chooseJevAction,factorsFromAnswers } from '../server/jev.js';
+import { profileFor,searchCandidates,rankCandidates,features } from '../public/games/checkers/strategy.js';
+import { buildRequest,validateAnswers,chooseJevAction } from '../server/jev.js';
 import { testEnv,mockJev,roundedJev,position } from './helpers.js';
 test('all four profiles have increasing deterministic budgets',()=>{let last=0;for(const d of ['easy','normal','hard','jev']){const p=profileFor(d);assert(p.nodes>last);last=p.nodes;}assert.throws(()=>profileFor('__proto__'));});
 test('features report initial material and mobility without model arithmetic',()=>{const f=features(createInitialState());assert.equal(f.red.material,1200);assert.equal(f.white.material,1200);assert.equal(f.red.mobility,7);});
@@ -9,16 +9,39 @@ test('search deterministic at the same completed depth and node budget',()=>{con
 test('incomplete root iteration falls back to the previous whole iteration',()=>{const p={...profileFor('jev'),nodes:1};const s=searchCandidates(createInitialState(),p);assert.equal(s.completedDepth,0);assert(s.exhausted);assert.equal(s.candidates.length,7);assert.equal(s.searchedNodes,1);});
 test('immediate terminal win is prioritized',()=>{const s=searchCandidates(position({9:1,14:3}),profileFor('easy'));assert(s.tacticalWin);assert.equal(s.candidates[0].action.id,'j:09x18');});
 test('typed request never contains Discord identity',()=>{const s=createInitialState(),p=profileFor('normal'),search=searchCandidates(s,p),request=buildRequest(s,search,p);assert.equal(Object.keys(request.questions).length,search.candidates.length*3);assert(!JSON.stringify(request).includes('discord'));assert(request.questions.c0_mobility.instructions.includes('candidates[0]'));});
-test('Score distributions and Noul answers validate against documented response shape',()=>{const s=createInitialState(),p=profileFor('hard'),search=searchCandidates(s,{...p,nodes:100}),request=buildRequest(s,search,p),response=mockJev(request);const result=validateAnswers(response,request);assert.equal(Object.keys(result.answers).length,Object.keys(request.questions).length);});
-test('Score distributions rounded to the provider grain validate instead of failing the turn',()=>{const s=createInitialState(),p=profileFor('normal'),request=buildRequest(s,searchCandidates(s,p),p),response=roundedJev(request);const result=validateAnswers(response,request);assert.equal(Object.keys(result.answers).length,Object.keys(request.questions).length);});
-for(const [name,change]of Object.entries({
- 'wrong model':r=>r.model='jev-latest', 'missing answer':r=>delete r.answers[Object.keys(r.answers)[0]],
- 'extra answer':r=>r.answers.extra={type:'noul',noul:.1}, 'NaN score':r=>r.answers[Object.keys(r.answers)[0]].score=NaN,
- 'bad distribution':r=>r.answers[Object.keys(r.answers)[0]].probabilities['0']=.5,
- 'wrong score expectation':r=>r.answers[Object.keys(r.answers)[0]].score=4,
- 'bad usage':r=>r.usage.input_tokens=-1,
- 'bad legend':r=>r.answers[Object.keys(r.answers)[0]].legend['0']='tampered'
-}))test(`rejects ${name}`,()=>{const s=createInitialState(),p=profileFor('easy'),request=buildRequest(s,searchCandidates(s,p),p),r=mockJev(request);change(r);assert.throws(()=>validateAnswers(r,request));});
+test('provider validation preserves exact and rounded answers and usage', () => {
+ const state = createInitialState();
+ const profile = profileFor('hard');
+ const request = buildRequest(state, searchCandidates(state, {...profile, nodes: 100}), profile);
+ for (const [label, response] of [['exact', mockJev(request)], ['rounded', roundedJev(request)]]) {
+  assert.deepEqual(validateAnswers(response, request), {
+   model: request.model, answers: response.answers, usage: response.usage,
+  }, label);
+ }
+});
+
+test('provider validation distinguishes invalid model, answer, and usage fields', () => {
+ const state = createInitialState();
+ const profile = profileFor('easy');
+ const request = buildRequest(state, searchCandidates(state, profile), profile);
+ const valid = mockJev(request);
+ const firstScore = Object.keys(valid.answers)[0];
+ const cases = [
+  ['wrong model', response => { response.model = 'jev-latest'; }, /Model or answer map mismatch/],
+  ['missing answer', response => { delete response.answers[firstScore]; }, /Answer keys mismatch/],
+  ['extra answer', response => { response.answers.extra = {type: 'noul', noul: .1}; }, /Answer keys mismatch/],
+  ['NaN score', response => { response.answers[firstScore].score = NaN; }, /Invalid score/],
+  ['bad distribution', response => { response.answers[firstScore].probabilities['0'] = .5; }, /Inconsistent score distribution/],
+  ['wrong expected score', response => { response.answers[firstScore].score = 4; }, /Inconsistent score distribution/],
+  ['bad usage', response => { response.usage.input_tokens = -1; }, /Invalid token usage/],
+  ['bad legend', response => { response.answers[firstScore].legend['0'] = 'tampered'; }, /Invalid score distribution or legend/],
+ ];
+ for (const [label, change, diagnostic] of cases) {
+  const response = structuredClone(valid);
+  change(response);
+  assert.throws(() => validateAnswers(response, request), diagnostic, label);
+ }
+});
 test('Jev factors can change equal-budget search ordering',()=>{const p=profileFor('normal'),search=searchCandidates(createInitialState(),p);search.candidates[0].score=0;search.candidates[1].score=0;for(const c of search.candidates.slice(2))c.score=-1000;
  const factors={[search.candidates[0].action.id]:{promotion:0,mobility:0,support:0},[search.candidates[1].action.id]:{promotion:4,mobility:4,support:4}};
  assert.equal(rankCandidates(search,factors,p)[0].action.id,search.candidates[1].action.id);
