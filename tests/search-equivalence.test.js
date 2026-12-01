@@ -69,9 +69,24 @@ test('fast search is identical on random boards, multi-jumps, tight budgets and 
   }
   assert(compared>300);
 });
-test('fast search honours repetition counts carried in the state',()=>{
-  const states=shuffleStates().filter(x=>!getOutcome(x));
-  assert(states.some(x=>Object.values(x.repetitions).some(v=>v>=2)),'fixture must contain repeated positions');
-  assert(states.some(x=>Object.values(x.repetitions).some(v=>v>=3)||getOutcome(applyGeneratedAction(x,getLegalActions(x)[0]))?.reason==='repetition'),'fixture must reach a repetition draw');
-  for(const x of states.filter((_,i)=>i%2===0))for(const d of ['easy','normal','hard'])assertEquivalent(x,profileFor(d),`${positionKey(x)} ${d}`);
+test('fast search distinguishes the same board with and without a draw history', () => {
+  const cycle = ['m:01-05', 'm:32-27', 'm:05-01', 'm:27-32'];
+  const initial = position({1: 2, 3: 2, 32: 4});
+  const withHistory = [...cycle, ...cycle.slice(0, -1)].reduce(applyAction, initial);
+  const withoutHistory = {
+    ...withHistory,
+    repetitions: {[positionKey(withHistory)]: 1},
+  };
+  const closingMove = cycle.at(-1);
+  assert.deepEqual(getOutcome(applyAction(withHistory, closingMove)), {
+    winner: null, reason: 'repetition',
+  });
+  assert.equal(getOutcome(applyAction(withoutHistory, closingMove)), null);
+
+  const profiles = ['easy', 'normal', 'hard'].map(difficulty => profileFor(difficulty));
+  profiles.push({...profileFor('jev'), nodes: 1});
+  for (const profile of profiles) {
+    assertEquivalent(withHistory, profile, `${profile.difficulty} with history`);
+    assertEquivalent(withoutHistory, profile, `${profile.difficulty} without history`);
+  }
 });
