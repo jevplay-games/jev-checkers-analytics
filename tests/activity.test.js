@@ -1,4 +1,6 @@
-import test from 'node:test';import assert from 'node:assert/strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { testEnv } from './helpers.js';
 import worker from '../server/worker.js';
 import { ACTIVITY_FRAME_ANCESTORS } from '../server/util.js';
@@ -19,22 +21,41 @@ test('activity config exposes only the public client id and needs Discord config
   const t=await setup(),r=await send(t,'/api/activity/config');assert.equal(r.status,200);assert.deepEqual(await r.json(),{clientId:APP});t.DB.close();
   const bare=await testEnv();assert.equal((await send(bare,'/api/activity/config')).status,503);bare.DB.close();
 });
-test('an SDK code becomes a bearer session: exchanged without a redirect uri, token is not stored in clear',async()=>{
-  const calls=[],t=await setup({FETCH:discordFetch(calls)}),r=await send(t,'/api/activity/session',{method:'POST',origin:ACTIVITY,body:{code:'sdk-code'}});assert.equal(r.status,200);
-  const s=await r.json();assert.match(s.token,/^[a-f0-9]{64}$/);assert.match(s.csrf,/^[a-f0-9]{64}$/);assert.equal(s.accessToken,'fixture-access');assert.equal(s.user.displayName,'Player One');
-  const exchange=new URLSearchParams(calls[0].body);assert.equal(exchange.get('grant_type'),'authorization_code');assert.equal(exchange.get('code'),'sdk-code');assert.equal(exchange.has('redirect_uri'),false);
-  assert.equal(r.headers.get('set-cookie'),null,'no cookie is set inside an Activity');
-  assert.equal(t.DB.db.prepare('SELECT 1 FROM sessions WHERE token_hash=?').get(s.token),undefined,'the raw token must not be stored');
-  assert.equal(t.DB.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id IS NOT NULL').get().n,1);
-  t.DB.close();
-});
-test('the bearer session works for reads and for mutations from the activity origin',async()=>{
-  const t=await setup({FETCH:discordFetch()}),s=await activitySession(t),auth={authorization:`Bearer ${s.token}`};
-  const me=await (await send(t,'/api/me',{headers:auth})).json();assert.equal(me.user.displayName,'Player One');assert.equal(me.csrf,s.csrf);
-  assert.equal((await send(t,'/api/analytics/me',{headers:auth})).status,200);
-  assert.equal((await send(t,'/api/logout',{method:'POST',origin:ACTIVITY,body:{},headers:{...auth,'x-csrf-token':s.csrf}})).status,200);
-  assert.equal((await (await send(t,'/api/me',{headers:auth})).json()).user,null,'logout removed the session');
-  t.DB.close();
+test('an Activity bearer session is issued, accepted and removed at logout', async context => {
+  const calls = [];
+  const t = await setup({FETCH: discordFetch(calls)});
+  context.after(() => t.DB.close());
+
+  const response = await send(t, '/api/activity/session', {method: 'POST', origin: ACTIVITY, body: {code: 'sdk-code'}});
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('set-cookie'), null);
+  const session = await response.json();
+  assert.match(session.token, /^[a-f0-9]{64}$/);
+  assert.match(session.csrf, /^[a-f0-9]{64}$/);
+  assert.equal(session.accessToken, 'fixture-access');
+  assert.equal(session.user.displayName, 'Player One');
+
+  const exchange = new URLSearchParams(calls[0].body);
+  assert.equal(exchange.get('grant_type'), 'authorization_code');
+  assert.equal(exchange.get('code'), 'sdk-code');
+  assert.equal(exchange.has('redirect_uri'), false);
+  const sessionHashes = t.DB.db.prepare('SELECT token_hash FROM sessions WHERE user_id IS NOT NULL');
+  assert.deepEqual(sessionHashes.all().map(row => row.token_hash), [
+    createHash('sha256').update(session.token).digest('hex'),
+  ]);
+
+  const headers = {authorization: `Bearer ${session.token}`};
+  const me = await (await send(t, '/api/me', {headers})).json();
+  assert.deepEqual(me.user, session.user);
+  assert.equal(me.csrf, session.csrf);
+  assert.equal((await send(t, '/api/analytics/me', {headers})).status, 200);
+  const logout = await send(t, '/api/logout', {
+    method: 'POST', origin: ACTIVITY, body: {}, headers: {...headers, 'x-csrf-token': session.csrf},
+  });
+  assert.equal(logout.status, 200);
+  assert.deepEqual(sessionHashes.all(), []);
+  assert.equal((await send(t, '/api/analytics/me', {headers})).status, 401);
+  assert.equal((await (await send(t, '/api/me', {headers})).json()).user, null);
 });
 test('the activity origin is accepted only together with a bearer session',async()=>{
   const t=await setup({FETCH:discordFetch()}),s=await activitySession(t),auth={authorization:`Bearer ${s.token}`};
