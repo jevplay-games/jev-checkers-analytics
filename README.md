@@ -1,3 +1,13 @@
+<!-- showcase:banner:start -->
+<p align="center">
+  <img src="docs/images/banner.png" alt="jev-checkers-analytics by jevplay.games" width="100%">
+</p>
+<!-- showcase:banner:end -->
+
+<!-- showcase:nav:start -->
+**jevplay.games** · [All repositories](https://github.com/jevplay-games) · [Docs](docs/) · [Contributing](https://github.com/jevplay-games/.github/blob/main/CONTRIBUTING.md) · [Security](https://github.com/jevplay-games/.github/blob/main/SECURITY.md)
+<!-- showcase:nav:end -->
+
 <p align="center"><img src="assets/banner.png" alt="Typecheckers in a pink retro desktop with a checkers board, typed move choices, a score chart, and the pixel Jev robot." width="100%"></p>
 
 <div align="center">
@@ -9,7 +19,7 @@
 [![Play](https://img.shields.io/badge/play-typecheckers.jevplay.games-F386A1?style=flat-square&labelColor=1E1E1E)](https://typecheckers.jevplay.games)
 [![Status](https://img.shields.io/badge/status-source%20release-E551BA?style=flat-square&labelColor=1E1E1E)](#release-limitations)
 [![Node](https://img.shields.io/badge/node-22.16%2B-F386A1?style=flat-square&labelColor=1E1E1E)](#quick-start)
-[![License](https://img.shields.io/badge/license-MIT-DEDEDE?style=flat-square&labelColor=1E1E1E)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-F386A1?style=flat-square&labelColor=1E1E1E)](LICENSE)
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Features](#features) · [Analytics](#analytics-and-exports) · [Discord](#configure-discord) · [Deploy](#deploy-to-cloudflare) · [Docs](#documentation)
 
@@ -219,3 +229,29 @@ Issues and pull requests are welcome. Run `npm test` before opening a pull reque
 
 <p align="center"><sub>A jevplay.games game · Steward: CompleteTech LLC · MIT licensed<br>
 Not an official TypeSafe AI publication; the pink, ink and pixel-window styling is a nod to <a href="https://typesafe.ai">typesafe.ai</a>. Jev, System One and TypeSafe are their respective owners' names.</sub></p>
+
+## License
+
+<!-- showcase:license -->
+<!-- showcase:license:sha256=1e1da3e1b8f3b1434745e8bb2b65c4b9646d9e9805dee9275d59268bfda85bc4 -->
+<!-- showcase:license:body:start -->
+Code and documentation are licensed under the MIT License; see `LICENSE`.
+<!-- showcase:license:body:end -->
+
+<!-- showcase:credit:start -->
+<!-- generated-by: github-showcase-skill v=1.0.0 std=ct-std-v1 -->
+<p align="center"><sub>README styled with <a href="https://github.com/CompleteTech-Skills/github-showcase-skill">github-showcase-skill</a> by CompleteTech LLC · <a href="https://github.com/CompleteTech-Skills/github-showcase-skill#quick-start">Get the skill</a></sub></p>
+<!-- showcase:credit:end -->
+
+<!-- showcase:footer:start -->
+<p align="center">
+  <a href="https://www.complete.tech">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/CompleteTech-Skills/github-showcase-skill/main/assets/brand/logo-dark.png">
+      <img src="https://raw.githubusercontent.com/CompleteTech-Skills/github-showcase-skill/main/assets/brand/logo.png" alt="CompleteTech LLC" width="200">
+    </picture>
+  </a>
+  <br>
+  Built by <a href="https://www.complete.tech">CompleteTech LLC</a> · Innovation at Every Integration
+</p>
+<!-- showcase:footer:end -->

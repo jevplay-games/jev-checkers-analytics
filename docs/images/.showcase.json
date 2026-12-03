@@ -1,0 +1,141 @@
+{
+ "evidence": {
+  "config_sha256": "06c33ba1e49aafdf8cd56813a9b1ac3c193bba6dc7d026f9adc9e6a12b142214",
+  "inputs": {
+   "description": "American checkers against Jev with inspectable decisions, verified leaderboards and first-party analytics.",
+   "icon_sha256": "5d20bf3ff3793533d8c5b783a18dbb53b83ad146156ae4715b6ff801f0dd2e77",
+   "language": "JavaScript",
+   "license": "MIT",
+   "override_sha256": null,
+   "owner": "jevplay-games",
+   "repo": "jev-checkers-analytics",
+   "topics": [
+    "browser-game",
+    "checkers",
+    "cloudflare-workers",
+    "javascript",
+    "jev",
+    "typesafe"
+   ],
+   "type": "game",
+   "visibility": "public"
+  },
+  "missing": [
+   "generation:docs/images/banner.png",
+   "generation:docs/images/card.svg",
+   "staged:docs/images/banner.png",
+   "staged:docs/images/card.svg"
+  ],
+  "outputs": {
+   "README.md": {
+    "sha256": "16f5fa91d24654286de8f8a0821cc9bc0851cfb6aa91779bf4beb0ca1f9d9cc0"
+   },
+   "assets/banner.png": {
+    "sha256": "eb42073e86faca196b421bed6e6e9f45ebda6894b72ecae5b3075d65eef856f6"
+   },
+   "docs/images/banner.png": {
+    "sha256": "4dca2168986347724fbeb9b7c81c19257818afbf7c81e9e2535fd62131cb7a03"
+   },
+   "docs/images/card.svg": {
+    "sha256": "afc9abaef10513d3b19de30396f508982347fed66dc77303b2b998aac150ea37"
+   },
+   "reports/desktop-preview-top.png": {
+    "sha256": "bdb43ed1d2f96f1cfacb8e87076f8942d5ee45c25fff4653a8379be4ae2c7974"
+   }
+  },
+  "pending_jobs": false,
+  "scope": "recorded-outputs",
+  "version": 1
+ },
+ "outputs": {
+  "banner.png": {
+   "bytes": 43817,
+   "chips": [
+    {
+     "box": [
+      520,
+      256.4,
+      99.5,
+      38
+     ],
+     "kind": "key",
+     "source": "cli",
+     "text": "Node.js"
+    },
+    {
+     "box": [
+      631.5,
+      256.4,
+      122.8,
+      38
+     ],
+     "kind": "attr",
+     "source": "cli",
+     "text": "Runbooks"
+    },
+    {
+     "box": [
+      766.3,
+      256.4,
+      80.1,
+      38
+     ],
+     "kind": "attr",
+     "source": "cli",
+     "text": "Tests"
+    }
+   ],
+   "fingerprint": "7c6f0d765d6814eaa32a67e26b5bb4c7de2ad0f2f0ac708eb3f0a2cf3f22082e",
+   "icon_source": "family-wordmark",
+   "px": [
+    1280,
+    360
+   ],
+   "repository_id": 1380948005,
+   "scale": 1,
+   "sha256": "4dca2168986347724fbeb9b7c81c19257818afbf7c81e9e2535fd62131cb7a03",
+   "staged_description": {
+    "live_description_sha256": "7b68007f83fef0912ea9cee1d4301f73af8687a0575996efca46d366fdc73211",
+    "sha256": "b7bab212ba38eae0fb1da0de90311128de1013413e7dd59b8613604b6fee235e",
+    "text": "Typecheckers: play a browser checkers game against Jev at jevplay.games."
+   }
+  },
+  "card.svg": {
+   "bytes": 15314,
+   "fingerprint": "91864daa920bc9f01e23be303d39b27c4a4fbd891afc108c8720cd4ab928784e",
+   "repository_id": 1380948005,
+   "sha256": "afc9abaef10513d3b19de30396f508982347fed66dc77303b2b998aac150ea37",
+   "staged_description": {
+    "live_description_sha256": "7b68007f83fef0912ea9cee1d4301f73af8687a0575996efca46d366fdc73211",
+    "sha256": "b7bab212ba38eae0fb1da0de90311128de1013413e7dd59b8613604b6fee235e",
+    "text": "Typecheckers: play a browser checkers game against Jev at jevplay.games."
+   }
+  }
+ },
+ "provenance": {
+  "fingerprint": "db1c16ef2af9f1851675927e160422bbaf698b463958c2f0c3b985cce728352a",
+  "first_run_at": "2026-12-03T01:59:39Z",
+  "last_changed_at": "2026-12-03T02:01:19Z",
+  "last_run_at": "2026-12-03T02:01:19Z",
+  "publisher": "CompleteTech LLC",
+  "run_count": 2,
+  "skill": "github-showcase-skill",
+  "skill_url": "https://github.com/CompleteTech-Skills/github-showcase-skill",
+  "skill_version": "1.0.0",
+  "standard": "ct-std-v1",
+  "surfaces": [
+   "README.md",
+   "assets/banner.png",
+   "docs/images/banner.png",
+   "docs/images/card.svg",
+   "reports/desktop-preview-top.png"
+  ],
+  "target": {
+   "id": "jevplay-games/jev-checkers-analytics",
+   "kind": "repo"
+  }
+ },
+ "schema": 1,
+ "skill_version": "1.0.0",
+ "standard": "ct-std-v1"
+}
