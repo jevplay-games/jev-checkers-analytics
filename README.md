@@ -29,7 +29,7 @@ Typecheckers is a single-page American checkers game from jevplay.games. You pla
 Install **Node.js 22.16 or later**, then:
 
 ```sh
-git clone https://github.com/jevplays-games/jev-checkers-analytics.git jev-typecheckers
+git clone https://github.com/jevplay-games/jev-checkers-analytics.git jev-typecheckers
 cd jev-typecheckers
 npm start
 ```
