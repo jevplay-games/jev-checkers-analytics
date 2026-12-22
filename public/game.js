@@ -263,12 +263,15 @@ async function importReplay(file){
   try{if(file.size>25*1024*1024)throw new Error('Replay file exceeds 25 MB.');const r=JSON.parse(await file.text());await verifyReplay(r);viewMatch(r,'file');showTab('replay');notice('Imported record is read-only and unofficial. Your live game was not changed.');}
   catch(error){notice(`Replay rejected: ${error.message}`);}finally{$('import-replay').value='';}
 }
+let rankingTurn=0; // an answer for a place or difficulty no longer chosen is dropped
+function clearRanking(){rankingTurn++;leaderboardRows=[];leaderboardCursor=null;$('leaderboard-table').replaceChildren();$('leaderboard-more').hidden=true;}
 async function loadLeaderboard(more=false){
+  if(!more)clearRanking();const mine=++rankingTurn;
   if(!serverOnline){table($('leaderboard-table'),[],[]);return;}
-  try{const scope=$('leaderboard-scope').value,difficulty=$('leaderboard-difficulty').value;const result=await api(`/api/leaderboard?scope=${scope}&difficulty=${difficulty}${more&&leaderboardCursor?`&cursor=${encodeURIComponent(leaderboardCursor)}`:''}`);
+  try{const scope=$('leaderboard-scope').value,difficulty=$('leaderboard-difficulty').value;const result=await api(`/api/leaderboard?scope=${scope}&difficulty=${difficulty}${more&&leaderboardCursor?`&cursor=${encodeURIComponent(leaderboardCursor)}`:''}`);if(mine!==rankingTurn)return;
     leaderboardRows=more?[...leaderboardRows,...result.entries]:result.entries;leaderboardCursor=result.nextCursor;
     table($('leaderboard-table'),['Rank','Player','Balanced %','W','D','L','Games','Streak'],leaderboardRows.map(r=>[r.provisional?'Provisional':r.rank,r.name,number(r.balancedScore),r.wins,r.draws,r.losses,r.games,r.currentStreak]));$('leaderboard-more').hidden=!leaderboardCursor;
-  }catch{leaderboardCursor=null;table($('leaderboard-table'),[],[]);$('leaderboard-more').hidden=true;} // the Players note above the tables gives the reason
+  }catch(error){if(mine!==rankingTurn)return;clearRanking();table($('leaderboard-table'),[],[]);if(error.status===403)reports.denyPlayers();} // the Players note above the tables gives the reason
 }
 const TABS=['record','leaderboard','history','overview','decisions','replay','events'],reportsOpen=()=>/^#reports(\/|$)/.test(location.hash);
 function showTab(name){activeTab=name;for(const tab of document.querySelectorAll('[data-tab]')){const selected=tab.dataset.tab===name;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;$(`${tab.dataset.tab}-panel`).hidden=!selected;}
@@ -370,7 +373,7 @@ $('replay-slider').oninput=renderReplay;$('event-filter').oninput=renderEvents;
 $('verify').onclick=verify;$('export').onclick=exportAnalytics;$('import-replay').onchange=()=>importReplay($('import-replay').files[0]);
 $('refresh-leaderboard').onclick=()=>loadLeaderboard();$('leaderboard-scope').onchange=$('leaderboard-difficulty').onchange=()=>loadLeaderboard();$('leaderboard-more').onclick=()=>loadLeaderboard(true);$('view-current').onclick=()=>{clearViewing();renderAnalytics();};
 document.addEventListener('visibilitychange',()=>telemetry('visibility_change',performance.now()));
-const reports=createReports({$,element,table,chart,api,ms,moveName,label,sideName,drawBoard,online:()=>serverOnline,
+const reports=createReports({clearRanking,$,element,table,chart,api,ms,moveName,label,sideName,drawBoard,online:()=>serverOnline,
   deviceMatches:()=>stored(HISTORY_KEY,[]),readFlags:()=>stored(FLAGS_KEY,[]),writeFlags:flags=>store(FLAGS_KEY,flags),
   // The match the match-level reports describe, and the server id when this player's server copy can be asked about it.
   subject(){const replay=imported||record;if(!replay)return null;const id=viewing?viewing.kind==='server'?viewing.id:null:active?.kind==='remote'?active.id:null;return {replay,id,kind:viewing?.kind||(id?'server':'device')};},

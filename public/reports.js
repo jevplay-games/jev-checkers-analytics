@@ -9,18 +9,21 @@ const num=(n,digits=1)=>Number.isFinite(n)?Intl.NumberFormat(undefined,{maximumF
 const share=n=>Number.isFinite(n)?`${num(100*n)}%`:'—';
 export const rate=(part,whole)=>whole?`${share(part/whole)} (${num(part)} of ${num(whole)})`:'— (0)';
 const attemptName=s=>ATTEMPT[s]??(/^provider_http_\d+$/.test(s??'')?`Provider error ${s.slice(14)}`:s??'—');
-export function createReports({$,element,table,chart,api,ms,moveName,label,sideName,drawBoard,online,deviceMatches,readFlags,writeFlags,subject,openServerMatch,openDeviceMatch,showReplay}){
+const DENIED='To see this server or channel, run /play typecheckers there and open the link it gives you. That proof lasts 15 minutes.';
+export function createReports({clearRanking,$,element,table,chart,api,ms,moveName,label,sideName,drawBoard,online,deviceMatches,readFlags,writeFlags,subject,openServerMatch,openDeviceMatch,showReplay}){
   const day=t=>Number.isFinite(t)?new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'—';
   const query=pairs=>`?${new URLSearchParams(pairs)}`,values=(prefix,names)=>names.map(n=>[n,$(`${prefix}-${n}`).value]);
   const button=(text,run,name)=>{const b=element('button',text);b.type='button';if(name)b.setAttribute('aria-label',name);b.onclick=run;return b;};
   function cards(target,list){target.replaceChildren(...list.map(([name,value,note])=>{const d=element('div',undefined,'jv-panel');d.append(element('span',name),element('strong',value),element('small',note??''));return d;}));}
-  // Only the newest request may draw: an older answer that arrives late is dropped.
-  const turnOf={};async function load(name,state,url,draw){
-    const mine=turnOf[name]=(turnOf[name]||0)+1;
+  // Only the newest request may draw: an older answer that arrives late is dropped. `clear` empties what the last answer
+  // drew. A refusal or a failure runs it, so figures never stay under a view they do not belong to.
+  const turnOf={},drop=name=>{turnOf[name]=(turnOf[name]||0)+1;};
+  async function load(name,state,url,draw,clear){
+    drop(name);const mine=turnOf[name];
     if(!online()){$(state).textContent='The server is not connected, so only the match on this device can be shown.';return;}
     $(state).textContent='Loading…';
     try{const data=await api(url);if(turnOf[name]===mine){$(state).textContent='';draw(data);}}
-    catch(error){if(turnOf[name]===mine)$(state).textContent=error.status===403?'To see this server or channel, run /play typecheckers there and open the link it gives you. That proof lasts 15 minutes.':error.message;}
+    catch(error){if(turnOf[name]!==mine)return;clear?.(error);$(state).textContent=error.status===403?DENIED:error.message;}
   }
   const outcome=g=>[num(g.matches),`${g.wins} / ${g.draws} / ${g.losses}`,rate(g.wins,g.scored),share(g.scoreRate),num(g.averageTurns)];
   const HEAD=['Games','W / D / L','Win rate','Score','Average turns'];
@@ -32,9 +35,12 @@ export function createReports({$,element,table,chart,api,ms,moveName,label,sideN
     return {points,scored,note:points.length?`Per ${d.trend.unit}, UTC · ${points[0].key} to ${points.at(-1).key} · empty ${d.trend.unit}s left out`:''};
   }
   /* ---- Summary ---- */
+  const empty=ids=>{for(const id of ids)$(id).replaceChildren();};
+  function clearDecisions(){drop('decisions');$('decision-report').hidden=true;$('decision-sample').textContent='';empty(['decision-cards','quality-table','spread-table','error-table','play-table']);}
+  function clearSummary(){drop('summary');clearDecisions();$('report-body').hidden=true;$('trend-note').textContent='';empty(['report-cards','trend-chart','score-chart','trend-table','breakdown-table']);}
   function loadSummary(){
     const own=$('report-scope').value==='me';for(const id of ['report-opponent','report-mode'])$(id).disabled=!own;
-    const q=query(values('report',['scope','range','difficulty','side','result',...(own?['opponent','mode']:[])]));$('report-body').hidden=true;
+    const q=query(values('report',['scope','range','difficulty','side','result',...(own?['opponent','mode']:[])]));clearSummary();
     load('summary','report-state',`/api/reports/summary${q}`,d=>{
       const t=d.totals;$('report-body').hidden=!t.matches;
       if(!t.matches){$('report-state').textContent=own?'No server games match yet. Play one, or widen the filters. Practice kept on this device is under Matches.':'No verified ranked games match yet.';return;}
@@ -43,8 +49,9 @@ export function createReports({$,element,table,chart,api,ms,moveName,label,sideN
       cards($('report-cards'),[['Games',num(t.matches),own?`${num(t.active)} in progress · ${num(t.voided)} no contest`:[`${num(d.players)} player${d.players===1?'':'s'}`,place].filter(Boolean).join(' · ')],['Player wins',share(t.winRate),`${num(t.wins)} of ${num(t.scored)} finished`],['Won / drawn / lost',`${t.wins} / ${t.draws} / ${t.losses}`,`Score ${share(t.scoreRate)}`],['Average length',`${num(t.averageTurns)} turns`,own?`${ms(t.averageDurationMs)} from start to finish`:'Finished games']]);
       const line=trend('trend',d);$('trend-note').textContent=line.note;chart($('score-chart'),[{name:`Score per ${d.trend.unit} with a finished game`,values:line.scored.map(p=>100*p.scoreRate)}],`Score percentage per ${d.trend.unit}`,true);
       table($('trend-table'),[`From (${d.trend.unit})`,...HEAD],line.points.map(p=>[p.key,...outcome(p)]));breakdown($('breakdown-table'),d);
-    });
-    load('decisions','decision-sample',`/api/reports/decisions${q}`,drawDecisions);
+    },clearSummary);
+    // Both answers rest on the same proof, so losing it on either one takes both away.
+    load('decisions','decision-sample',`/api/reports/decisions${q}`,drawDecisions,error=>{if(error.status!==403)return clearDecisions();clearSummary();$('report-state').textContent=DENIED;});
   }
   function drawDecisions(d){
     $('decision-report').hidden=!!d.withheld||!d.sampledMatches;
@@ -63,18 +70,22 @@ export function createReports({$,element,table,chart,api,ms,moveName,label,sideN
   /* ---- Players ---- */
   let players=[],playersNext=null;
   const playerFilters=()=>[['scope',$('leaderboard-scope').value],['range',$('players-range').value],['difficulty',$('players-difficulty').value]];
+  function clearPlayer(){$('player-detail').hidden=true;$('player-name').textContent='';empty(['player-cards','player-trend','player-table']);}
+  function clearPlayers(){drop('players');clearPlayer();players=[];playersNext=null;$('players-more').hidden=true;empty(['players-table']);}
+  // The list, the profile and the ranking share one place and one proof: a refusal of any of them clears all three.
+  function denyPlayers(){clearPlayers();clearRanking();$('players-state').textContent=DENIED;}
   function loadPlayers(more=false){
-    if(!more){$('player-detail').hidden=true;$('players-more').hidden=true;}
+    if(!more)clearPlayers();
     load('players','players-state',`/api/reports/players${query([...playerFilters(),['sort',$('players-sort').value],['q',$('players-name').value.trim()],['offset',more?playersNext:0]])}`,d=>{
       players=more?[...players,...d.entries]:d.entries;playersNext=d.nextOffset;$('players-more').hidden=playersNext===null;if(!players.length)$('players-state').textContent='No verified ranked games match yet.';
       table($('players-table'),['Player','Games','W / D / L','Win rate','Balanced score','Pink / ink games','Average turns','Details'],players.map(p=>({selected:p.you,cells:[p.you?`${p.name} (you)`:p.name,num(p.games),`${p.wins} / ${p.draws} / ${p.losses}`,rate(p.wins,p.games),p.balancedScore===null?'Needs both colours':num(p.balancedScore),`${p.redGames} / ${p.whiteGames}`,num(p.averageTurns),button('Open',()=>openPlayer(p),`Open ${p.name}`)]})));
-    });
+    },error=>error.status===403?denyPlayers():clearPlayers());
   }
-  function openPlayer(p){load('players','players-state',`/api/reports/players${query([...playerFilters(),['player',p.id]])}`,d=>{
+  function openPlayer(p){clearPlayer();load('players','players-state',`/api/reports/players${query([...playerFilters(),['player',p.id]])}`,d=>{
     const t=d.totals;$('player-detail').hidden=false;$('player-name').textContent=d.player.you?`${d.player.name} (you)`:d.player.name;
     cards($('player-cards'),[['Verified games',num(t.matches),d.population],['Win rate',share(t.winRate),`${num(t.wins)} of ${num(t.scored)}`],['Won / drawn / lost',`${t.wins} / ${t.draws} / ${t.losses}`,`Score ${share(t.scoreRate)}`],['Average length',`${num(t.averageTurns)} turns`,'']]);
     const line=d.trend;chart($('player-trend'),[{name:`Games per ${line.unit}`,values:line.points.map(x=>x.matches)}],`Games per ${line.unit}`,true);breakdown($('player-table'),d);$('player-name').focus();
-  });}
+  },error=>error.status===403?denyPlayers():clearPlayer());}
   /* ---- Matches ---- */
   let matches=[],matchesNext=null;
   function loadMatches(more=false){
@@ -189,7 +200,7 @@ export function createReports({$,element,table,chart,api,ms,moveName,label,sideN
   const openTab=tab=>{tabOpen=tab;({record:loadSummary,leaderboard:()=>loadPlayers(),history:()=>loadMatches(),decisions:loadLog})[tab]?.();};
   return {
     /** Called each time a report tab is shown. */
-    open:openTab,
+    open:openTab,denyPlayers,
     /** Called when the open match gains a turn or is swapped. Reads nothing while Reports is not on screen. */
     matchChanged(){
       const now=subject(),id=now?.replay.manifest.matchId??null,started=id!==lastMatch;lastMatch=id;if($('reports-view').hidden)return;

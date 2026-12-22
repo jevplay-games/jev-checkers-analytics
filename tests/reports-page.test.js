@@ -70,3 +70,56 @@ test('a note being typed survives the next move, and another match opens without
   page.$('history-tab').click();await until(()=>rows(page,'history-table').length===1,'my match');const id=(await v.env.DB.prepare('SELECT id FROM matches').bind().first()).id;
   page.$('history-table').querySelector('button').click();await until(()=>page.text('match-name')==='Past server match','the past match');assert(v.log.some(c=>c.path===`/api/matches/${id}/replay`));page.go('#play');await playable(page);assert.equal(legal(page).length>0,true);
 });
+
+/* Two players in one Discord server: "Player" (me) in my channel, "Elsewhere" in another one. My proof covers both views until it expires. */
+async function community(t){
+  const v=await visitor(t,{DISCORD_APPLICATION_ID:'123456789012345678',DISCORD_CLIENT_SECRET:'fixture'}),run=(sql,...a)=>v.env.DB.prepare(sql).bind(...a).run();await v.signIn();const page=await v.open();await playable(page);await movesOne(page);
+  await run("UPDATE matches SET mode='ranked',status='complete',eligible=1,verification='verified',result_units=2,finished_at=created_at,guild_id='g1',channel_id='c1'");
+  await run("INSERT INTO users(id,discord_id,display_name,created_at,last_seen) VALUES('u2','223456789012345678','Elsewhere',1,1)");
+  const row=await v.env.DB.prepare('SELECT * FROM matches').bind().first(),names=Object.keys(row);
+  for(let i=0;i<4;i++)await run(`INSERT INTO matches(${names.join(',')}) VALUES (${names.map(()=>'?')})`,...Object.values({...row,id:`copy-${i}`,start_key:`copy-${i}`,user_id:'u2',channel_id:'c2'}));
+  const prove=expiresAt=>run('UPDATE sessions SET context_json=?',JSON.stringify({guildId:'g1',channelId:'c1',expiresAt,used:true}));await prove(Date.now()+600000);
+  return {v,page,expire:()=>prove(1)};
+}
+const PLAYER_PARTS=['players-table','leaderboard-table','player-name','player-cards','player-trend','player-table'],SUMMARY_PARTS=['report-cards','trend-note','trend-chart','score-chart','trend-table','breakdown-table','decision-cards','quality-table','spread-table','error-table','play-table'];
+const nothing=(page,ids)=>{for(const id of ids)assert.equal(page.text(id).replace('No records yet.',''),'',id);};
+/** Holds the answers to matching requests until released, in the order the server gave them. */
+function hold(v,match){const waiting=[];v.intercept=async(path,init)=>{if(!match(path)||init.held)return null;const answer=await v.serve(path,{...init,held:true});await new Promise(go=>waiting.push(go));return answer;};return {waiting,async release(){v.intercept=null;for(const go of waiting.splice(0))go();await new Promise(r=>setTimeout(r,60));}};}
+const openServerPlayers=async page=>{page.go('#reports/leaderboard');change(page,'leaderboard-scope','server');await until(()=>rows(page,'players-table').length===2&&/Elsewhere/.test(page.text('leaderboard-table')),'both players in the server');};
+
+test('players: once the Discord proof expires, choosing Channel leaves no Server row, profile or ranking behind',async t=>{
+  const {page,expire}=await community(t);await openServerPlayers(page);
+  page.$('players-table').querySelectorAll('button')[0].click();await until(()=>page.text('player-name')==='Elsewhere','the profile');
+  await expire();change(page,'leaderboard-scope','channel');nothing(page,PLAYER_PARTS); // gone at once, before the answer
+  await until(()=>/run \/play typecheckers/.test(page.text('players-state')),'the refusal');await new Promise(r=>setTimeout(r,60));
+  nothing(page,PLAYER_PARTS);assert.equal(page.$('player-detail').hidden,true);assert.equal(page.$('players-more').hidden,true);assert.equal(page.$('leaderboard-more').hidden,true);assert.equal(page.$('leaderboard-panel').querySelectorAll('tbody button').length,0);
+});
+test('players: opening a profile after the proof expires clears the list, and any failed load does too',async t=>{
+  const {v,page,expire}=await community(t);await openServerPlayers(page);await expire();page.$('players-table').querySelectorAll('button')[0].click();
+  await until(()=>/run \/play typecheckers/.test(page.text('players-state')),'the refusal');nothing(page,PLAYER_PARTS);assert.equal(page.$('player-detail').hidden,true);
+  change(page,'leaderboard-scope','world');await until(()=>rows(page,'players-table').length===2,'the world');v.intercept=async()=>Response.json({error:'Internal server error'},{status:500});
+  change(page,'players-sort','name');await until(()=>/Internal server error/.test(page.text('players-state')),'the failure');nothing(page,['players-table']);
+});
+test('players: a refused ranking refresh clears the list and the profile too',async t=>{
+  const {page,expire}=await community(t);await openServerPlayers(page);await expire();change(page,'leaderboard-difficulty','easy');
+  await until(()=>/run \/play typecheckers/.test(page.text('players-state')),'the refusal');nothing(page,PLAYER_PARTS);assert.equal(page.$('leaderboard-more').hidden,true);
+});
+test('players: late Server answers, a list, a profile or a ranking, never appear under Channel',async t=>{
+  const {v,page}=await community(t);await openServerPlayers(page);
+  const profile=hold(v,path=>/player=u2/.test(path));[...page.$('players-table').querySelectorAll('tr')].find(r=>/Elsewhere/.test(r.textContent)).querySelector('button').click();await until(()=>profile.waiting.length===1,'the profile request');
+  const mine=()=>rows(page,'players-table').length===1&&/Player \(you\)/.test(page.text('players-table'))&&/Player/.test(page.text('leaderboard-table'));
+  change(page,'leaderboard-scope','channel');await until(mine,'my channel');await profile.release();assert.equal(page.$('player-detail').hidden,true);assert.equal(page.text('player-name'),'');
+  const late=hold(v,path=>/scope=server/.test(path));change(page,'leaderboard-scope','server');await until(()=>late.waiting.length===2,'the list and ranking requests');
+  const answered=()=>v.log.filter(c=>/scope=channel/.test(c.path)).length,before=answered();change(page,'leaderboard-scope','channel');await until(()=>answered()===before+2,'the Channel answers');await new Promise(r=>setTimeout(r,60));await until(mine,'my channel again');await late.release();assert(mine());assert(!/Elsewhere/.test(page.text('leaderboard-panel')));
+});
+test('summary: a refusal, a changed filter or a late answer leaves no figures from the view before',async t=>{
+  const {v,page,expire}=await community(t);page.go('#reports/record');const games=()=>/^Games(\d)/.exec(page.text('report-cards'))?.[1];
+  change(page,'report-scope','server');await until(()=>games()==='5','the server');change(page,'report-scope','me');await until(()=>rows(page,'quality-table').length,'my decisions');
+  const slow=hold(v,path=>/reports\/decisions/.test(path));change(page,'report-scope','server');nothing(page,SUMMARY_PARTS);await until(()=>games()==='5'&&slow.waiting.length===1,'the server totals');nothing(page,SUMMARY_PARTS.slice(6));assert.equal(page.$('decision-report').hidden,true,'my decisions are not shown as the server\'s');await slow.release();
+  const late=hold(v,path=>/scope=server/.test(path));change(page,'report-range','7');await until(()=>late.waiting.length===2,'both server requests');await expire();change(page,'report-scope','channel');
+  await until(()=>/run \/play typecheckers/.test(page.text('report-state')),'the refusal');await late.release();nothing(page,SUMMARY_PARTS);assert.equal(page.$('report-body').hidden,true);assert.match(page.text('report-state'),/run \/play typecheckers/);
+});
+test('summary: a refusal on the decision figures alone takes the totals away as well',async t=>{
+  const {v,page}=await community(t);page.go('#reports/record');v.intercept=async path=>/reports\/decisions/.test(path)?Response.json({error:'Refresh your launch'},{status:403}):null;
+  change(page,'report-scope','server');await until(()=>/run \/play typecheckers/.test(page.text('report-state')),'the refusal');await new Promise(r=>setTimeout(r,60));nothing(page,SUMMARY_PARTS);assert.equal(page.$('report-body').hidden,true);
+});
