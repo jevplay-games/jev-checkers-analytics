@@ -143,8 +143,8 @@ async function startLocal(initial=createInitialState(),humanSide='red'){
   record={format:REPLAY_FORMAT,version:1,manifest,events:[],finalState:state,finalHash:await sha256(manifest),outcome:null,verification:'local-only',eligible:false};
   localTurnStarted=performance.now();persistLocal();renderGame();renderAnalytics();await runLocalOpponent();
 }
-async function startGame(){
-  notice(null);
+async function startGame({auto=false}={}){
+  if(!auto)notice(null);
   if(active&&!currentOutcome()){
     if(active.kind==='remote'){notice('Finish or resign the active server match before starting another.');return;}
     if(!confirm('Start another local game? Your current practice record will be replaced.'))return;
@@ -153,8 +153,9 @@ async function startGame(){
     if($('opponent').value==='local'){await startLocal();return;}
     busy=true;renderGame();
     const result=await api('/api/matches',{gameId:GAME_ID,opponent:'jev',mode:$('mode').value,difficulty:$('difficulty').value,requestId:crypto.randomUUID()});
-    imported=null;await acceptRemote(result);await refreshRemoteReplay();schedulePoll();
-  }catch(error){busy=false;notice(error.message);renderGame();}
+    // The local game this one replaces is let go, so the next reload rejoins the server match and later starts afresh.
+    imported=null;await acceptRemote(result);store(ACTIVE_KEY,null);await refreshRemoteReplay();schedulePoll();
+  }catch(error){busy=false;notice(error.message);renderGame();return error;}
 }
 async function acceptRemote(snapshot){
   active={...snapshot,kind:'remote'};state=snapshot.state;path=[];flip=active.humanSide==='red';
@@ -171,7 +172,8 @@ function schedulePoll(){
     schedulePoll();
   },1000);
 }
-async function resumeRemote(id){try{await acceptRemote(await api(`/api/matches/${id}`));await refreshRemoteReplay();if(active.status==='jev_pending')await api(`/api/matches/${id}/advance`,{});schedulePoll();notice(null);}catch(error){notice(error.message);}}
+function offerResume(id){$('resume').hidden=false;$('resume').onclick=()=>resumeRemote(id);}
+async function resumeRemote(id,{keepNotice=false}={}){try{await acceptRemote(await api(`/api/matches/${id}`));await refreshRemoteReplay();if(active.status==='jev_pending')await api(`/api/matches/${id}/advance`,{});schedulePoll();if(!keepNotice)notice(null);}catch(error){notice(error.message);}}
 async function play(actionId){
   if(!canMove())return;notice(null);path=[];
   if(active.kind==='remote'){
@@ -302,31 +304,43 @@ async function bootstrap(){
   try{
     const result=await api('/api/me');serverOnline=true;account=result.user;csrfToken=result.csrf;capabilities=result.capabilities;
     $('connection').textContent=capabilities.jev?'Jev connected':'LOCAL READY';
-    if(result.activeMatchId){serverActiveId=result.activeMatchId;$('resume').hidden=false;$('resume').onclick=()=>resumeRemote(result.activeMatchId);}
+    if(result.activeMatchId){serverActiveId=result.activeMatchId;offerResume(serverActiveId);}
     const pending=sessionStorage.getItem(LAUNCH_KEY);
     if(pending&&account){try{await api('/api/launch/redeem',{token:pending});sessionStorage.removeItem(LAUNCH_KEY);notice('Discord channel context verified. Your next ranked match can count for Channel, Server and World.');}catch(error){sessionStorage.removeItem(LAUNCH_KEY);notice(error.message);}}
     else if(pending)notice('Sign in with the Discord account that invoked /play typecheckers to redeem this launch.');
   }catch{$('connection').textContent='LOCAL ONLY';}
   applyCapabilities();renderGame();
+  // The server match comes first: its turn deadline keeps running, and an older local game used to hide it on every reload.
+  // If it cannot be read, nothing is started over it; Resume active match tries again.
+  if(serverActiveId){await resumeRemote(serverActiveId,{keepNotice:true});return;}
   const saved=stored(ACTIVE_KEY);
   if(saved?.record&&!saved.record.outcome&&saved.active?.kind==='local'){
     try{await verifyReplay(saved.record);active=saved.active;record=saved.record;state=record.finalState;localTurnStarted=performance.now();renderGame();renderAnalytics();await runLocalOpponent();}catch{store(ACTIVE_KEY,null);}
   }
-  await autoStart(serverActiveId);
+  await autoStart();
 }
 /* Auto-start: the board is playable as soon as the page is, with no click.
-   Order matters -- an unfinished local game has just been restored above, and a
-   live SERVER match is rejoined here rather than started over, so a reload can
-   never open a second match alongside one the server still holds a lease on.
-   Ranked is taken only when the <option> is enabled, which is the same gate the
-   player faces by hand (signed in, Jev available, Jev selected). When Jev is
-   not configured the opponent select stays on 'local' and startGame() routes to
-   startLocal(), so an auto-started game is never relabeled as Jev. */
-async function autoStart(serverActiveId){
+   It runs last and only when no game is in progress: a live SERVER match or an
+   unfinished local game has been rejoined above, so a reload can never open a
+   second match alongside one the server still holds a lease on.
+   It never starts a ranked match: ranked counts a resignation and a missed
+   24-hour turn as losses, so the player must choose Ranked and press Start.
+   When Jev is not configured the opponent select stays on 'local' and
+   startGame() routes to startLocal(), so an auto-started game is never
+   relabeled as Jev. */
+async function autoStart(){
   if(active&&!currentOutcome())return;
-  if(serverActiveId){try{await resumeRemote(serverActiveId);return;}catch{/* fall through to a fresh game */}}
-  if(!$('mode').querySelector('[value=ranked]').disabled)$('mode').value='ranked';
-  try{await startGame();}catch(error){notice(error.message);}
+  $('mode').value='casual';
+  const failed=await startGame({auto:true});
+  if(!failed||active)return;
+  /* A refused start must not leave a board nobody can play. The server may hold a match all the same (the answer was lost,
+     or another tab opened it), so it is asked first and the match rejoined. Practice starts only once it has said there is none. */
+  if(failed.status!==429){
+    let me;try{me=await api('/api/me');}catch{return;}
+    csrfToken=me.csrf;if(me.activeMatchId){offerResume(me.activeMatchId);await resumeRemote(me.activeMatchId);return;}
+  }
+  if(active||busy)return;
+  await startLocal();notice(`${failed.message} This board is local practice, not Jev. Start a game tries Jev again.`);
 }
 $('new-game').onclick=startGame;$('resign').onclick=resign;$('flip').onclick=()=>{flip=!flip;renderGame();renderReplay();};
 $('cancel-selection').onclick=()=>{path=[];renderGame();};$('continue-local').onclick=()=>{
