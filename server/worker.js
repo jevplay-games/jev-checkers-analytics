@@ -4,6 +4,7 @@ import { interaction,redeem } from './discord.js';
 import { activityConfig,createActivitySession } from './activity.js';
 import { ownedMatch,snapshot,createMatch,humanAction,advanceMatch,getReplay,maintenance } from './matches.js';
 import { leaderboard,playerAnalytics } from './leaderboards.js';
+import { reportSummary,reportDecisions,reportPlayers,reportMatches,decisionLog,jaggedEvidence } from './reports.js';
 import { analyzeReplay,distribution,toCSV,flatEvents } from '../public/lib/analytics.js';
 async function telemetry(body,session,env){
   assert(typeof body.matchId==='string',400,'Match ID required');await ownedMatch(body.matchId,session,env);
@@ -47,11 +48,15 @@ async function route(request,env,ctx){
   if(path==='/api/launch/redeem'&&request.method==='POST')return redeem(await bodyJSON(request),session,env);
   if(path==='/api/telemetry'&&request.method==='POST')return telemetry(await bodyJSON(request,16384),session,env);
   if(path==='/api/analytics/me'&&request.method==='GET')return playerAnalytics(session,env);
+  if(path.startsWith('/api/reports/')&&request.method==='GET'){
+    const report={'/api/reports/summary':reportSummary,'/api/reports/decisions':reportDecisions,'/api/reports/players':reportPlayers,'/api/reports/matches':reportMatches}[path];
+    if(report){await rate(env,`reports:${session.id}`,90,60);return report(url,session,env);}
+  }
   if(path==='/api/matches'&&request.method==='POST'){
     const match=await createMatch(await bodyJSON(request),session,env);
     if(match.status==='jev_pending')ctx.waitUntil(advanceMatch(match.id,env));return json(match,201);
   }
-  const match=path.match(/^\/api\/matches\/([a-zA-Z0-9-]{1,64})(?:\/(actions|advance|replay|analytics|operations))?$/);
+  const match=path.match(/^\/api\/matches\/([a-zA-Z0-9-]{1,64})(?:\/(actions|advance|replay|analytics|operations|decisions|evidence))?$/);
   if(match){
     const [,id,action]=match;
     if(action==='actions'&&request.method==='POST'){
@@ -69,6 +74,8 @@ async function route(request,env,ctx){
       if(format==='moves.csv'||format==='candidates.csv'||format==='events.csv')return new Response(toCSV(format==='moves.csv'?analytics.moves:format==='candidates.csv'?analytics.candidates:flatEvents(replay)),{headers:{'content-type':'text/csv; charset=utf-8','cache-control':'no-store'}});
       throw new HttpError(400,'Unknown export format');
     }
+    if(action==='decisions'&&request.method==='GET')return decisionLog(owned,url,env);
+    if(action==='evidence'&&request.method==='POST')return jaggedEvidence(owned,await bodyJSON(request,8192),session,env);
     if(action==='operations'&&request.method==='GET'){
       const after=Number(url.searchParams.get('after')||0),afterId=url.searchParams.get('afterId')||'';
       assert(Number.isSafeInteger(after)&&after>=0&&afterId.length<=64,400,'Invalid operation cursor');
