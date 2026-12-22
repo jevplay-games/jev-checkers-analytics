@@ -103,12 +103,14 @@ export function foldDecisions(rows,{mine=false}={}){
     tokens:{inputTokens,outputTokens,attemptsWithUsage:knownUsage,attemptsWithoutUsage:attempts.length-knownUsage},...(mine?{playerTurnMs:distribution(humanMs)}:{})};
 }
 export async function reportDecisions(url,session,env){
-  const f=filters(url,session),size=await one(env,`SELECT COUNT(*) AS n,COUNT(DISTINCT m.user_id) AS players FROM ${f.from} WHERE ${f.where}`,...f.args);
+  const f=filters(url,session),newest=`FROM ${f.from} WHERE ${f.where} ORDER BY ${f.time} DESC,m.id LIMIT ${DECISION_SAMPLE}`,size=await one(env,`SELECT COUNT(*) AS n FROM ${f.from} WHERE ${f.where}`,...f.args);
+  const sample=await one(env,`SELECT COUNT(DISTINCT user_id) AS players FROM (SELECT m.user_id ${newest})`,...f.args);
   const base={filters:describe(f),population:population(f),matchesInFilter:size.n,sampledMatches:Math.min(size.n,DECISION_SAMPLE),sampleLimit:DECISION_SAMPLE,sampleRule:'The newest matches in the filter'};
-  // Group figures over one or two people would describe those people, so they are held back rather than shown.
-  if(!f.mine&&(size.n<GROUP_MATCHES||size.players<GROUP_PLAYERS))return json({...base,sampledMatches:0,withheld:`Shown once at least ${GROUP_MATCHES} games by ${GROUP_PLAYERS} different players match, so no one's play can be read from the totals.`});
+  // Group figures over one or two people would describe those people, so they are held back rather than shown. The
+  // sample itself is what counts: one keen player could fill it even when many people are in the filter.
+  if(!f.mine&&(size.n<GROUP_MATCHES||sample.players<GROUP_PLAYERS))return json({...base,sampledMatches:0,withheld:`Shown once at least ${GROUP_MATCHES} games by ${GROUP_PLAYERS} different players match, so no one's play can be read from the totals.`});
   const e=path=>`json_extract(e.body_json,'$.evidence.${path}')`;
-  const rows=await all(env,`WITH s AS (SELECT m.id,m.difficulty,m.result_units,m.status FROM ${f.from} WHERE ${f.where} ORDER BY ${f.time} DESC,m.id LIMIT ${DECISION_SAMPLE})
+  const rows=await all(env,`WITH s AS (SELECT m.id,m.difficulty,m.result_units,m.status ${newest})
     SELECT e.match_id,e.kind,s.difficulty,s.result_units,s.status,json_extract(e.body_json,'$.actor') AS actor,json_extract(e.body_json,'$.turnMs') AS turnMs,
     json_array_length(e.body_json,'$.action.captured') AS captured,json_extract(e.body_json,'$.action.promotes') AS promotes,${e('source')} AS source,${e('model')} AS model,
     ${e('totalMs')} AS totalMs,${e('providerMs')} AS providerMs,${e('searchMs')} AS searchMs,${e('attempts')} AS attempts,${e('changedFromBaseline')} AS changed,${e('completedDepth')} AS depth,

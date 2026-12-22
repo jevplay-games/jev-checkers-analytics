@@ -2,7 +2,7 @@
 // Every match here is played through the real Worker handler and database; the provider is a fixture.
 import test from 'node:test';import assert from 'node:assert/strict';
 import { client,testEnv,mockJev } from './helpers.js';
-import { foldDecisions,BANDS,GROUP_MATCHES } from '../server/reports.js';
+import { foldDecisions,BANDS,GROUP_MATCHES,DECISION_SAMPLE } from '../server/reports.js';
 const GUILD='812345678901234567',CHANNEL='898765432109876543';
 const jevEnv=extra=>testEnv({TYPESAFE_API_KEY:'provider-secret-canary',FETCH:async(_u,i)=>Response.json(mockJev(JSON.parse(i.body))),GLOBAL_DAILY_MATCH_LIMIT:'500',...extra});
 async function player(t,id,name){
@@ -84,6 +84,10 @@ test('group decision figures wait for enough games by enough different players',
   for(let i=0;i<GROUP_MATCHES;i++)await play(e,people[i%2]);
   const held=await get(people[0],'/api/reports/decisions?scope=world');assert(held.withheld);assert.equal(held.jev,undefined);assert.equal(held.matchesInFilter,GROUP_MATCHES);
   await play(e,people[2]);const shown=await get(people[0],'/api/reports/decisions?scope=world');assert.equal(shown.withheld,undefined);assert(shown.jev.decisions>=GROUP_MATCHES);assert.equal(shown.playerTurnMs,undefined);
+  // One player filling the whole sample must not be shown as "the world", however many others are in the filter.
+  const copy=e.DB.db.prepare("SELECT * FROM matches WHERE user_id='ada' LIMIT 1").get(),columns=Object.keys(copy),insert=e.DB.db.prepare(`INSERT INTO matches(${columns.join(',')}) VALUES (${columns.map(()=>'?').join(',')})`);
+  for(let i=0;i<DECISION_SAMPLE;i++)insert.run(...Object.values({...copy,id:`copy-${i}`,start_key:`copy-${i}`,finished_at:Date.now()}));
+  await new Promise(r=>setTimeout(r,2));const flooded=await get(people[0],'/api/reports/decisions?scope=world');assert(flooded.withheld);assert(flooded.matchesInFilter>DECISION_SAMPLE);
 });
 test('player table sorts, filters by name literally and marks me',async t=>{
   const e=await jevEnv();t.after(()=>e.DB.close());const ada=await player(e,'ada','Ada_1'),bob=await player(e,'bob','AdaX1');await play(e,ada);await play(e,bob);await play(e,bob);

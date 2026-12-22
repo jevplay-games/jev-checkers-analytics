@@ -16,6 +16,8 @@ The rules engine is deterministic but not an authentication mechanism. A user ca
 - Replay integrity and complete state reconstruction, plus accepted Jev response provenance for ranked finalization. Browser-provided scores are never accepted.
 - Content-security policy, self-hosted native modules/CSS, names rendered as text, bounded JSON bodies, no sensitive headers/query parameters in application logs, formula-safe CSV strings.
 - API keys/Discord secrets only in server environment. Operator analytics requires a separate private token. Provider packets contain game data, not account or community identities.
+- Reports show other players as names and results only. Their match IDs, moves, positions, timings, Discord IDs and places never leave the server, and per-turn logs are owner-only. Group decision figures need five games by three players inside the sample. The world view adds two counts, games started from Discord and the number of servers, and names no server.
+- Jagged evidence is assembled on the server field by field from an allowlist, for the caller's own Jev decisions in a record that passes its integrity check. Likely identifiers, including the player's display name, are cut from the typed reason. The request is not stored, logged or forwarded.
 - Usage quotas, bounded candidate/question sizes, an eight-second provider budget, at most two attempts, one active ranked game, and no local fallback counted as Jev.
 
 ## Explicit limitations
