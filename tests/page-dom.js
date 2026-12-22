@@ -55,7 +55,7 @@ export async function openPage({html,script,origin,search='',hash='',fetch:serve
     getElementById:id=>[...root.walk()].find(e=>e.id===id)??null,querySelector:s=>root.querySelector(s),querySelectorAll:s=>root.querySelectorAll(s),addEventListener:(t,f)=>{(listeners[t]??=[]).push(f);}};
   document.body=root.querySelector('body');
   set('document',document);set('Node',Node);set('window',globalThis);set('localStorage',localStorage);set('sessionStorage',memoryStorage());
-  set('location',{href:origin+'/'+search+hash,search,hash,pathname:'/',origin,reload(){}});set('history',{replaceState(){}});set('addEventListener',()=>{});
+  set('location',{href:origin+'/'+search+hash,search,hash,pathname:'/',origin,reload(){}});set('history',{replaceState(_state,_title,url){const at=String(url).indexOf('#');if(at>=0)globalThis.location.hash=String(url).slice(at);}});const windowListeners={};set('addEventListener',(t,f)=>{(windowListeners[t]??=[]).push(f);});
   set('Option',function Option(text,value){const o=new Node('option');o.append(text);o.setAttribute('value',value);return o;});set('confirm',()=>true);set('innerWidth',1024);set('innerHeight',768);
   set('setTimeout',(fn,ms,...a)=>{const t=wait(()=>{if(page.alive)fn(...a);},ms);if(ms>2000)t.unref();return t;});
   set('fetch',(path,init={})=>new Promise((resolve,reject)=>{const mine=f=>v=>{if(page.alive)f(v);};serve(String(path),init).then(mine(resolve),mine(reject));}));
@@ -66,6 +66,8 @@ export async function openPage({html,script,origin,search='',hash='',fetch:serve
     postMessage(data){void this.ready.then(s=>s.onmessage({data}));}});
   await import(`${script}?page=${Math.random()}`);
   const $=id=>document.getElementById(id);
-  return {$,localStorage,document,text:id=>$(id).textContent,emit:type=>{for(const f of listeners[type]??[])f({type});}};
+  return {$,localStorage,document,text:id=>$(id).textContent,emit:type=>{for(const f of listeners[type]??[])f({type});},
+    /** Follows an in-page link, as the browser does. */
+    go:hash=>{globalThis.location.hash=hash;for(const f of windowListeners.hashchange??[])f({type:'hashchange'});}};
 }
 export const closePage=()=>{if(live)live.alive=false;live=null;globalThis.setTimeout=wait;};

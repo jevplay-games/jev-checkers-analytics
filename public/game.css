@@ -80,3 +80,33 @@
 .jv-panel.has-titlebar{position:relative;padding-top:calc(28px + var(--s4))}
 .has-titlebar>.jv-titlebar,.has-titlebar>summary>.jv-titlebar{position:absolute;top:0;left:0;right:0}
 @media(max-height:560px){.jv-panel.has-titlebar{padding-top:var(--s3)}.has-titlebar>.jv-titlebar,.has-titlebar>summary>.jv-titlebar{display:none}}
+/* ---- Play and Reports ----
+   Two top-level views. The links sit above the board on every screen that can spare the height; on short screens they
+   follow the board, which keeps the first screen for the game. */
+.view-nav{display:flex;gap:var(--s2);order:-2}
+.view-nav a{display:inline-flex;align-items:center;min-height:var(--tap);padding:0 var(--s4);border:1px solid var(--ink);background:var(--grey);color:var(--ink);font-weight:600;font-size:var(--fs-sm);text-decoration:none;white-space:nowrap}
+.view-nav a[aria-current=page]{background:var(--ink);color:var(--paper)}
+#play-turn{font-weight:400;font-size:var(--fs-xs);white-space:pre}
+/* The links take one row, so the board gives that row back and still fits the first screen. */
+@media(min-height:561px){.board-frame{--fit-reserve:314px}}
+@media(max-width:600px) and (min-height:561px){.view-nav a{flex:1;justify-content:center}.board-frame{--fit-reserve:320px}}
+@media(max-width:480px) and (min-height:561px){.board-frame{--fit-reserve:18.75rem}}
+@media(max-height:560px){.view-nav{order:0}.arena{order:-1}}
+/* Picture-in-picture only has room for the board, whichever view was open. */
+@media(max-height:420px) and (max-width:640px){.arena[hidden]{display:grid!important}}
+#reports-view{margin-top:0}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--s3);align-items:end;margin-bottom:var(--s3)}
+.filters label{margin-bottom:var(--s1)}.filters .grow{grid-column:span 2}
+.match-bar{display:flex;justify-content:space-between;align-items:center;gap:var(--s4);flex-wrap:wrap;margin-bottom:var(--s4)}
+.report-heading{margin-top:var(--s5)}
+.tab-panel>section.jv-panel,.tab-panel>div>section.jv-panel,.tab-panel>div>details.jv-panel,#decision-report>section.jv-panel{margin-top:var(--s4)}
+.tab-panel [role=status]{margin:var(--s2) 0;min-height:1.65em}
+.tab-panel h4{font-size:var(--fs-sm);margin:var(--s5) 0 var(--s2);font-weight:700}
+.table-scroll td{vertical-align:top}#answer-table td:nth-child(2),#answer-table td:nth-child(5){min-width:16rem}
+.player-detail{border:1px solid var(--ink);background:var(--paper);padding:var(--s4);margin-top:var(--s4)}
+.log-missing{border-left:6px solid var(--warn);padding:var(--s2) var(--s3);background:var(--paper);margin-top:var(--s2)}
+.square.traced{outline:3px solid var(--ink);outline-offset:-3px}
+.flag-block{border-top:1px solid var(--line);margin-top:var(--s5)}
+textarea{width:100%;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--paper);padding:var(--s2);color:var(--text);resize:vertical}
+#flag-form label{margin-top:var(--s3)}#flag-form .toolbar{margin-top:var(--s3)}#evidence-review pre{margin:var(--s3) 0}
+@media(max-width:600px){.filters{grid-template-columns:1fr 1fr}.match-bar .toolbar{width:100%}.match-bar .toolbar>*{flex:1 1 auto}.report-heading,.section-heading>.toolbar{width:100%}}

@@ -4,7 +4,8 @@ import { hashState,sha256,sealEvent,verifyReplay,GAME_ID,REPLAY_FORMAT } from '.
 import { analyzeReplay,toCSV,flatEvents,materialSeries,mobilitySeries,opponentName,sideName } from './lib/analytics.js';
 import { makeZip } from './lib/zip.js';
 import { chart,number,plural } from './lib/chart.js';
-import { ACTIVE_KEY,HISTORY_KEY,LAUNCH_KEY,migrateStorage } from './lib/storage.js';
+import { createReports } from './reports.js';
+import { ACTIVE_KEY,HISTORY_KEY,LAUNCH_KEY,FLAGS_KEY,migrateStorage } from './lib/storage.js';
 const $=id=>document.getElementById(id);
 const ms=n=>Number.isFinite(n)?n>=1000?`${(n/1000).toFixed(2)} s`:`${Math.round(n)} ms`:'—';
 const moveName=id=>id?.replace(/^[mj]:/,'').replaceAll('x',' × ').replaceAll('-',' – ')||'—';
@@ -20,7 +21,8 @@ try{migrateStorage(localStorage,sessionStorage);}catch{} // the storage getters 
 function notice(message){$('notice').textContent=message||'';$('notice').hidden=!message;}
 let account=null,capabilities={jev:false,discord:false},csrfToken=null,serverOnline=false,active=null;
 let opponentChosen=false; // set once the player picks an opponent, so the Jev default never overrides them
-let state=createInitialState(),record=null,imported=null,busy=false,path=[],flip=true,activeTab='overview',analytics=null;
+let state=createInitialState(),record=null,imported=null,busy=false,path=[],flip=true,activeTab='record',analytics=null;
+let viewing=null; // the past or imported match open in Reports; null means the current game
 let localTurnStarted=performance.now(),localWorker=null,workerSequence=0,pollTimer=null,pollCount=0,leaderboardCursor=null,leaderboardRows=[];
 const pendingWorker=new Map();
 let bearer=null; // set only inside a Discord Activity, where cookies are not sent
@@ -103,6 +105,7 @@ function renderGame(){
     for(const [name,value] of Object.entries(candidate?.factors||{})){const row=element('div',undefined,'factor-row');const meter=element('meter');meter.min=0;meter.max=name==='trap'?1:4;meter.value=value;meter.setAttribute('aria-label',`${name}: ${value}`);row.append(element('span',name),meter,element('span',Number(value).toFixed(2)));$('factor-list').append(row);}
     $('factor-list').append(element('p',e.source==='jev'?`Model: ${e.model}. Certainty values are not win probabilities.`:'No model call was used for this decision.','small muted'));
   }else{$('selected-action').textContent='—';$('search-depth').textContent='—';$('decision-time').textContent='—';$('search-nodes').textContent='—';}
+  $('play-turn').hidden=!canMove();
   telemetry('board_render',performance.now()-start);
 }
 function selectSquare(sq){
@@ -135,7 +138,7 @@ async function runLocalOpponent(){
   }catch(error){notice(error.message);}finally{if(active?.id===id){busy=false;renderGame();renderAnalytics();}}
 }
 async function startLocal(initial=createInitialState(),humanSide='red'){
-  clearTimeout(pollTimer);imported=null;path=[];state=structuredClone(initial);flip=humanSide==='red';busy=false;
+  clearTimeout(pollTimer);clearViewing();path=[];state=structuredClone(initial);flip=humanSide==='red';busy=false;
   active={id:crypto.randomUUID(),kind:'local',opponent:'local',mode:'casual',difficulty:$('difficulty').value,humanSide,status:'playing',outcome:null};
   const profile=profileFor(active.difficulty),manifest={formatVersion:1,matchId:active.id,gameId:GAME_ID,rulesVersion:state.rulesVersion,engineVersion:state.engineVersion,
     buildId:'browser-practice-1.0.0',initialState:structuredClone(initial),officialStart:serialize(initial)===serialize(createInitialState()),humanSide,opponent:'local',
@@ -154,7 +157,7 @@ async function startGame({auto=false}={}){
     busy=true;renderGame();
     const result=await api('/api/matches',{gameId:GAME_ID,opponent:'jev',mode:$('mode').value,difficulty:$('difficulty').value,requestId:crypto.randomUUID()});
     // The local game this one replaces is let go, so the next reload rejoins the server match and later starts afresh.
-    imported=null;await acceptRemote(result);store(ACTIVE_KEY,null);await refreshRemoteReplay();schedulePoll();
+    clearViewing();await acceptRemote(result);store(ACTIVE_KEY,null);await refreshRemoteReplay();schedulePoll();
   }catch(error){busy=false;notice(error.message);renderGame();return error;}
 }
 async function acceptRemote(snapshot){
@@ -192,6 +195,10 @@ async function resign(){
     else{await appendLocal('resign',null,{},'human');renderGame();renderAnalytics();}}
   catch(error){notice(error.message);}
 }
+/** Opens a past match in Reports. The live game, its board and its selection are not touched. */
+function viewMatch(replay,kind,id=null){imported=replay;viewing={kind,id};renderAnalytics();}
+function clearViewing(){imported=null;viewing=null;}
+const VIEW_NAMES={server:'Past server match',device:'Past practice game',file:'Imported file'};
 function table(target,headers,rows){
   target.replaceChildren();if(!rows.length){target.append(element('p','No records yet.','small muted'));return;}
   const t=element('table'),head=element('thead'),hr=element('tr');headers.forEach(h=>hr.append(element('th',h)));head.append(hr);t.append(head);
@@ -201,7 +208,8 @@ function renderAnalytics(){
   const r=imported||record;
   if(!r){$('audit-status').textContent='No match recorded yet. Local records are untrusted; official scores require server verification.';return;}
   analytics=analyzeReplay(r);const a=analytics;
-  $('audit-status').textContent=`${imported?'Imported record':r.manifest.trust==='trusted_server'?'Server-recorded match':'Local practice · untrusted client'} · ${plural(r.events.length,'event')} · ${r.verification||'not verified'} · profile ${r.manifest.profileHash.slice(0,12)}…`;
+  $('match-name').textContent=viewing?VIEW_NAMES[viewing.kind]:'Current game';$('view-current').hidden=!viewing;
+  $('audit-status').textContent=`${viewing?.kind==='file'?'Imported record':r.manifest.trust==='trusted_server'?'Server-recorded match':'Local practice · untrusted client'} · ${plural(r.events.length,'event')} · ${r.verification||'not verified'} · profile ${r.manifest.profileHash.slice(0,12)}…`;
   $('metric-turns').textContent=number(a.turns);$('metric-captures').textContent=`${plural(a.bySide.red.captures+a.bySide.white.captures,'capture')} · ${plural(a.bySide.red.promotions+a.bySide.white.promotions,'promotion')}`;
   $('metric-latency').textContent=ms(a.timing.opponent.p50);$('metric-p95').textContent=`p95 ${ms(a.timing.opponent.p95)}`;
   $('metric-calls').textContent=number(a.jev.decisions);$('metric-tokens').textContent=a.jev.calls?`${number(a.jev.inputTokens)} input tokens · ${a.jev.calls} attempts`:'No provider usage';
@@ -214,16 +222,7 @@ function renderAnalytics(){
   const metricRows=[];
   function flatten(obj,prefix=''){for(const [key,value]of Object.entries(obj)){if(Array.isArray(value))continue;const path=prefix?`${prefix}.${key}`:key;if(value&&typeof value==='object')flatten(value,path);else metricRows.push([path,typeof value==='number'?number(value):value===null?'Unknown / not applicable':String(value)]);}}
   flatten({bySide:a.bySide,byPhase:a.byPhase,sources:a.sourceCounts,timing:a.timing,search:a.search,jev:a.jev});table($('metrics-table'),['Metric','Value'],metricRows);
-  const select=$('decision-select'),previous=select.value;select.replaceChildren();
-  for(const event of r.events.filter(e=>e.actor==='opponent'&&e.kind==='move')){const option=element('option',`Turn ${event.seq} · ${moveName(event.action.id)}`);option.value=event.seq;select.append(option);}
-  select.value=[...select.options].some(o=>o.value===previous)?previous:select.options[select.options.length-1]?.value||'';
-  renderDecision();$('replay-slider').max=r.events.length;renderReplay();renderEvents();
-}
-function renderDecision(){
-  const event=(imported||record)?.events.find(e=>e.seq===Number($('decision-select').value));
-  if(!event){table($('candidate-table'),[],[]);$('raw-decision').textContent='No opponent decisions yet.';return;}
-  table($('candidate-table'),['Rank','Move','Search','Jev Δ','Utility','Promotion','Mobility','Support','Trap'],(event.evidence.candidates||[]).map((c,i)=>({selected:c.actionId===event.action.id,cells:[i+1,`${c.actionId===event.action.id?'✓ ':''}${moveName(c.actionId)}`,number(c.tacticalScore),number(c.adjustment),number(c.utility),number(c.factors?.promotion),number(c.factors?.mobility),number(c.factors?.support),number(c.factors?.trap)]})));
-  $('raw-decision').textContent=JSON.stringify(event.evidence,null,2);
+  reports.matchChanged();$('replay-slider').max=r.events.length;renderReplay();renderEvents();
 }
 function renderReplay(){
   const r=imported||record;if(!r)return;const index=Math.min(Number($('replay-slider').value),r.events.length);let s=structuredClone(r.manifest.initialState||createInitialState());
@@ -239,9 +238,9 @@ function renderEvents(){
 }
 async function verify(){try{const r=imported||record;if(!r)throw new Error('Start or import a game first.');const checked=await verifyReplay(r);$('audit-status').textContent=`Integrity verified · ${checked.eventCount} events · ${checked.finalHash.slice(0,20)}… · ${checked.trust}`;notice(null);}catch(error){notice(`Verification failed: ${error.message}`);}}
 async function collectOperations(){
-  if(imported||active?.kind!=='remote')return [];
+  const id=viewing?viewing.kind==='server'?viewing.id:null:active?.kind==='remote'?active.id:null;if(!id)return [];
   let cursor=null,entries=[];
-  do{const q=cursor?`?after=${cursor.after}&afterId=${encodeURIComponent(cursor.afterId)}`:'';const page=await api(`/api/matches/${active.id}/operations${q}`);entries.push(...page.entries);cursor=page.next;}while(cursor);return entries;
+  do{const q=cursor?`?after=${cursor.after}&afterId=${encodeURIComponent(cursor.afterId)}`:'';const page=await api(`/api/matches/${id}/operations${q}`);entries.push(...page.entries);cursor=page.next;}while(cursor);return entries;
 }
 async function exportAnalytics(){
   const r=imported||record;if(!r){notice('Start or import a game before exporting analytics.');return;}
@@ -261,24 +260,33 @@ async function exportAnalytics(){
 }
 async function importReplay(file){
   if(!file)return;
-  try{if(file.size>25*1024*1024)throw new Error('Replay file exceeds 25 MB.');const r=JSON.parse(await file.text());await verifyReplay(r);imported=r;renderAnalytics();showTab('replay');notice('Imported record is read-only and unofficial. Your live game was not changed.');}
+  try{if(file.size>25*1024*1024)throw new Error('Replay file exceeds 25 MB.');const r=JSON.parse(await file.text());await verifyReplay(r);viewMatch(r,'file');showTab('replay');notice('Imported record is read-only and unofficial. Your live game was not changed.');}
   catch(error){notice(`Replay rejected: ${error.message}`);}finally{$('import-replay').value='';}
 }
 async function loadLeaderboard(more=false){
-  if(!serverOnline){table($('leaderboard-table'),[],[]);notice('Leaderboards require the backend and verified Discord games.');return;}
-  try{const scope=$('leaderboard-scope').value,difficulty=$('difficulty').value;const result=await api(`/api/leaderboard?scope=${scope}&difficulty=${difficulty}${more&&leaderboardCursor?`&cursor=${encodeURIComponent(leaderboardCursor)}`:''}`);
+  if(!serverOnline){table($('leaderboard-table'),[],[]);return;}
+  try{const scope=$('leaderboard-scope').value,difficulty=$('leaderboard-difficulty').value;const result=await api(`/api/leaderboard?scope=${scope}&difficulty=${difficulty}${more&&leaderboardCursor?`&cursor=${encodeURIComponent(leaderboardCursor)}`:''}`);
     leaderboardRows=more?[...leaderboardRows,...result.entries]:result.entries;leaderboardCursor=result.nextCursor;
     table($('leaderboard-table'),['Rank','Player','Balanced %','W','D','L','Games','Streak'],leaderboardRows.map(r=>[r.provisional?'Provisional':r.rank,r.name,number(r.balancedScore),r.wins,r.draws,r.losses,r.games,r.currentStreak]));$('leaderboard-more').hidden=!leaderboardCursor;
-  }catch(error){notice(error.message);}
+  }catch{leaderboardCursor=null;table($('leaderboard-table'),[],[]);$('leaderboard-more').hidden=true;} // the Players note above the tables gives the reason
 }
-async function loadHistory(){
-  const local=stored(HISTORY_KEY,[]),rows=[];
-  for(const r of local){const b=element('button','Inspect');b.onclick=()=>{imported=r;renderAnalytics();showTab('replay');};rows.push(['Local practice',label('difficulty',r.manifest.profile.difficulty),r.outcome?label('reason',r.outcome.reason):'Unfinished',r.events.length,b]);}
-  if(serverOnline)try{const data=await api('/api/analytics/me');for(const m of data.recent){const b=element('button','Inspect');b.onclick=async()=>{try{imported=await api(`/api/matches/${m.id}/replay`);renderAnalytics();showTab('replay');}catch(e){notice(e.message);}};rows.push([`${label('opponent',m.opponent)} · ${label('mode',m.mode)}`,label('difficulty',m.difficulty),label('status',m.status),m.revision,b]);}}catch(error){notice(error.message);}
-  table($('history-table'),['Source','Difficulty','Status','Events','Record'],rows);
-}
+const TABS=['record','leaderboard','history','overview','decisions','replay','events'],reportsOpen=()=>/^#reports(\/|$)/.test(location.hash);
 function showTab(name){activeTab=name;for(const tab of document.querySelectorAll('[data-tab]')){const selected=tab.dataset.tab===name;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;$(`${tab.dataset.tab}-panel`).hidden=!selected;}
-  if(name==='leaderboard')loadLeaderboard();if(name==='history')loadHistory();}
+  $('match-bar').hidden=TABS.indexOf(name)<3;if(!reportsOpen())return;
+  if(location.hash!==`#reports/${name}`)try{history.replaceState(null,'',`#reports/${name}`);}catch{} // some embedded frames refuse it
+  if(name==='leaderboard')loadLeaderboard();reports.open(name);}
+// Play and Reports are two views of one page. Switching only hides one of them: the game, its polling and a half-made
+// move carry on. The address keeps the view, so Back, reload and a shared link all land in the right place.
+const scrolled={play:0,reports:0};let view='play';
+function applyView(){
+  const next=reportsOpen()?'reports':'play',changed=next!==view;if(changed){scrolled[view]=globalThis.scrollY||0;view=next;}
+  for(const part of document.querySelectorAll('[data-view]'))part.hidden=part.dataset.view!==view;
+  for(const link of document.querySelectorAll('[data-goto]'))link.dataset.goto===view?link.setAttribute('aria-current','page'):link.removeAttribute('aria-current');
+  $('skip').setAttribute('href',view==='play'?'#board':'#reports-title');$('skip').textContent=view==='play'?'Skip to game':'Skip to reports';
+  document.title=view==='play'?'Typecheckers · jevplay.games':'Reports · Typecheckers · jevplay.games';
+  if(view==='reports'){const wanted=location.hash.slice('#reports/'.length);showTab(TABS.includes(wanted)?wanted:activeTab);}
+  if(changed)globalThis.scrollTo?.(0,scrolled[view]);
+}
 function applyCapabilities(){
   $('opponent').querySelector('[value=jev]').disabled=!capabilities.jev;$('opponent').querySelector('[value=jev]').textContent=capabilities.jev?'Jev · structured model + search':'Jev · connect API to enable';
   // Default to Jev once the server reports it available. The <option> order puts
@@ -309,7 +317,7 @@ async function bootstrap(){
     if(pending&&account){try{await api('/api/launch/redeem',{token:pending});sessionStorage.removeItem(LAUNCH_KEY);notice('Discord channel context verified. Your next ranked match can count for Channel, Server and World.');}catch(error){sessionStorage.removeItem(LAUNCH_KEY);notice(error.message);}}
     else if(pending)notice('Sign in with the Discord account that invoked /play typecheckers to redeem this launch.');
   }catch{$('connection').textContent='LOCAL ONLY';}
-  applyCapabilities();renderGame();
+  applyCapabilities();renderGame();if(reportsOpen())showTab(activeTab);
   // The server match comes first: its turn deadline keeps running, and an older local game used to hide it on every reload.
   // If it cannot be read, nothing is started over it; Resume active match tries again.
   if(serverActiveId){await resumeRemote(serverActiveId,{keepNotice:true});return;}
@@ -347,7 +355,7 @@ $('cancel-selection').onclick=()=>{path=[];renderGame();};$('continue-local').on
   // The voided game continues as practice, so the Setup panel must describe practice for the next game too.
   opponentChosen=true;$('opponent').value='local';$('mode').value='casual';applyCapabilities();startLocal(state,active.humanSide);};
 $('analysis-on').onchange=()=>{$('decision-body').hidden=!$('analysis-on').checked;store('jev-analysis-on',$('analysis-on').checked);};
-$('difficulty').onchange=()=>{store('jev-difficulty',$('difficulty').value);if(activeTab==='leaderboard')loadLeaderboard();};
+$('difficulty').onchange=()=>{store('jev-difficulty',$('difficulty').value);};
 $('opponent').onchange=()=>{opponentChosen=true;applyCapabilities();};$('telemetry-consent').onchange=()=>store('jev-telemetry-consent',$('telemetry-consent').checked);
 $('logout').onclick=async()=>{try{await api('/api/logout',{});location.reload();}catch(error){notice(error.message);}};
 $('board').addEventListener('keydown',event=>{
@@ -358,8 +366,17 @@ $('board').addEventListener('keydown',event=>{
 });
 for(const tab of document.querySelectorAll('[data-tab]')){tab.onclick=()=>showTab(tab.dataset.tab);tab.onkeydown=event=>{
   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const tabs=[...document.querySelectorAll('[data-tab]')],i=tabs.indexOf(tab),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(i+(event.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;showTab(tabs[next].dataset.tab);tabs[next].focus();};}
-$('decision-select').onchange=renderDecision;$('replay-slider').oninput=renderReplay;$('event-filter').oninput=renderEvents;
+$('replay-slider').oninput=renderReplay;$('event-filter').oninput=renderEvents;
 $('verify').onclick=verify;$('export').onclick=exportAnalytics;$('import-replay').onchange=()=>importReplay($('import-replay').files[0]);
-$('refresh-leaderboard').onclick=()=>loadLeaderboard();$('leaderboard-scope').onchange=()=>loadLeaderboard();$('leaderboard-more').onclick=()=>loadLeaderboard(true);$('refresh-history').onclick=loadHistory;
+$('refresh-leaderboard').onclick=()=>loadLeaderboard();$('leaderboard-scope').onchange=$('leaderboard-difficulty').onchange=()=>loadLeaderboard();$('leaderboard-more').onclick=()=>loadLeaderboard(true);$('view-current').onclick=()=>{clearViewing();renderAnalytics();};
 document.addEventListener('visibilitychange',()=>telemetry('visibility_change',performance.now()));
+const reports=createReports({$,element,table,chart,api,ms,moveName,label,sideName,drawBoard,online:()=>serverOnline,
+  deviceMatches:()=>stored(HISTORY_KEY,[]),readFlags:()=>stored(FLAGS_KEY,[]),writeFlags:flags=>store(FLAGS_KEY,flags),
+  // The match the match-level reports describe, and the server id when this player's server copy can be asked about it.
+  subject(){const replay=imported||record;if(!replay)return null;const id=viewing?viewing.kind==='server'?viewing.id:null:active?.kind==='remote'?active.id:null;return {replay,id,kind:viewing?.kind||(id?'server':'device')};},
+  async openServerMatch(id){viewMatch(await api(`/api/matches/${id}/replay`),'server',id);showTab('overview');},
+  openDeviceMatch(replay){viewMatch(replay,'device');showTab('overview');},
+  showReplay(seq){$('replay-slider').value=seq;renderReplay();showTab('replay');}});
+$('skip').onclick=event=>{if(view==='reports'){event.preventDefault();$('reports-title').focus();}};
+addEventListener('hashchange',applyView);applyView();
 bootstrap();
