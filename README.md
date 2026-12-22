@@ -75,6 +75,9 @@ The same pure rules engine runs local play, server play, replay, analytics and b
 - Real server-only Jev integration with typed Score/Noul answers, validation, bounded retries, frozen profiles, and explicitly labeled forced decisions.
 - Live board, keyboard navigation, mobile layout, reduced-motion support, rules panel, decision evidence, complete candidate comparison, replay scrubber, and import/export.
 - Material and mobility timelines, latency distributions, search accounting, piece statistics, phase counts, heatmaps, model-answer entropy, token accounting, failures/retries, and full event records.
+- **Play and Reports** as separate views: opening Reports hides the board and keeps the match as it was.
+- Reports for one player, named players, the world, and a proven Discord server or channel, with trends, filters, a match explorer and counts beside every rate.
+- A per-turn **Jev log**: the position Jev faced, the moves in the order it saw them, each question and answer, the search's own choice, timing, retries and missing data. A player can download one decision as a private-data-free **Jagged evidence** file. Nothing is sent.
 - One-click **11-file analytics ZIP**, plus CSV/JSON/NDJSON exports and offline CLI reconstruction.
 - Discord `identify` OAuth, signed guild slash-command launch, account-bound single-use context, Channel/Server/World leaderboards, and owner-scoped history.
 - Server-authoritative turns, revision checks, leases, idempotency, SHA-256-linked records, replay/provenance verification, quotas, and no-contest handling.
@@ -108,7 +111,7 @@ Set `APP_ORIGIN` to the exact origin used in the browser. It is used for redirec
 
 ## Analytics and exports
 
-The match observatory contains Overview, Decisions, Replay, Event audit, Leaderboards, and My history. All recorded turns are used; per-match analytics do not sample moves.
+**Reports** has its own view and address (`#reports`). Summary, Players and Matches cover many games. Match stats, Jev log, Replay and Event audit cover one: the current game, a past match or an imported file. All recorded turns are used; per-match analytics do not sample moves. Decision totals across games read the newest 100 matches in the filter and say so. See [Reports](docs/REPORTS.md).
 
 Click **Export analytics ZIP** for `replay.json`, `summary.json`, `manifest.json`, move/candidate/position/event CSVs, event/operation NDJSON, heatmaps, and a provenance note. For server matches, the exporter fetches all owned operational pages before producing the archive. Imported/local records cannot independently retrieve server operational records.
 
@@ -181,12 +184,12 @@ The production Worker serves `typecheckers.jevplay.games` and, until the redirec
 ```text
 assets/                 README banner and GitHub social preview
   src/                  HTML sources for the banner, social preview and OG card; render.py re-renders them and the PNG icons
-public/                 browser app: index.html, game.js, game.css
+public/                 browser app: index.html, game.js, reports.js, game.css
   brand/                shared jevplay.games brand.css, fonts (Inter, VT323), icons, OG card and result badges
   art/                  piece SVGs (red, dark, red-king, dark-king)
   games/checkers/       pure rules, search engine and strategy
-  lib/                  audit (hash chain, replay verification), analytics, charts, storage keys, ZIP writer
-server/                 Worker API: matches, Jev adapter, auth, Discord, leaderboards
+  lib/                  audit (hash chain, replay verification), analytics, per-turn log, charts, storage keys, ZIP writer
+server/                 Worker API: matches, Jev adapter, auth, Discord, leaderboards, reports, evidence
 migrations/             D1 / SQLite schema
 scripts/                dev server, replay verify/analyze, Discord registration
 bench/                  paired-colour benchmark harness
@@ -199,6 +202,7 @@ wrangler.jsonc          Cloudflare Worker, routes, D1 binding
 ## Documentation
 
 - [Architecture and diagrams](docs/ARCHITECTURE.md)
+- [Reports, the Jev log and Jagged evidence](docs/REPORTS.md)
 - [Analytics semantics and retention](docs/ANALYTICS.md)
 - [API and export endpoints](docs/API.md)
 - [Trust, privacy, and deployment checklist](docs/SECURITY.md)

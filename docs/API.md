@@ -22,6 +22,12 @@ Base origin is configured by `APP_ORIGIN`. JSON requests use `Content-Type: appl
 | GET `/api/matches/:id/operations` | Owner | Paged detailed server/provider/untrusted-client operations |
 | GET `/api/leaderboard` | Public World; fresh identity/context for communities | Current or requested cohort with stable-cutoff pagination |
 | GET `/api/analytics/me` | Session | Owned cohort totals and latest 100 server matches |
+| GET `/api/reports/summary` | Session; community scopes need fresh Discord proof | Results, groups and trend for `scope=me\|world\|server\|channel` |
+| GET `/api/reports/decisions` | As above | Jev decision, latency, error and play figures from the newest 100 matching games |
+| GET `/api/reports/players` | As above, not `me` | Named players' verified results; `player=<id>` for one player |
+| GET `/api/reports/matches` | Session | The caller's own server matches, filtered and paged |
+| GET `/api/matches/:id/decisions` | Owner | Per-turn log; `?seq=N` for one turn in full |
+| POST `/api/matches/:id/evidence` | Owner+CSRF | Builds one Jagged evidence file; stores and sends nothing |
 | GET `/api/analytics/admin` | Private operator Bearer token | 1–90-day operational/outcome/provider summaries |
 | POST `/api/telemetry` | Owner+CSRF+explicit consent | Bounded allowlisted untrusted client observations |
 
@@ -73,6 +79,12 @@ Operations pages contain at most 500 entries. Follow the returned cursor exactly
 Supply both `after` and `afterId` on the next request. A null `next` ends pagination. Owner exports fetch every page. A subsequent newly arriving operation can naturally fall outside an export already being assembled; the ZIP is a snapshot, not a continuously updating stream.
 
 The operator endpoint uses `Authorization: Bearer <ANALYTICS_ADMIN_TOKEN>` and `?days=7` by default. Keep that token out of browser code and dashboards. This version exposes JSON rather than an internet-accessible admin UI.
+
+## Reports
+
+Filters: `range=7|30|90|365|all` (days, default 30), `difficulty`, `side=red|white`, `result=win|draw|loss`, each `any` by default. Own matches (`scope=me`, and `/matches`) also take `opponent`, `mode` and `result=void|active`. `/players` takes `sort=games|wins|score|name`, `q` (name contains) and `offset`; `/matches` takes `sort=newest|oldest|longest|shortest` and `offset`. Unknown values are a 400. A server or channel comes only from the session's redeemed launch, never from the address. Limit: 90 report reads a minute per session.
+
+Evidence request body: `{"seq": 12, "expectedActionId": "m:21-17", "reason": "..."}`. 422 when Jev did not decide that turn or the better move is not a different legal move, 409 when the record fails its integrity check, 60 an hour per session. Field meanings and limits are in [REPORTS.md](REPORTS.md).
 
 ## Leaderboards
 
