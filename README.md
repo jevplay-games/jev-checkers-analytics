@@ -1,3 +1,13 @@
+<!-- showcase:banner:start -->
+<p align="center">
+  <img src="docs/images/banner.png" alt="jev-checkers-analytics by jevplay.games" width="100%">
+</p>
+<!-- showcase:banner:end -->
+
+<!-- showcase:nav:start -->
+**jevplay.games** · [All repositories](https://github.com/jevplay-games) · [Docs](docs/) · [Contributing](https://github.com/jevplay-games/.github/blob/main/CONTRIBUTING.md) · [Security](https://github.com/jevplay-games/.github/blob/main/SECURITY.md)
+<!-- showcase:nav:end -->
+
 <p align="center"><img src="assets/banner.png" alt="Typecheckers in a pink retro desktop with a checkers board, typed move choices, a score chart, and the pixel Jev robot." width="100%"></p>
 
 <div align="center">
@@ -217,5 +227,27 @@ This is a source release, not a deployment or security certification. A valid ha
 
 Issues and pull requests are welcome. Run `npm test` before opening a pull request and keep the rules engine pure and deterministic. A change to a replay format or stored identifier must keep older records verifying. `tests/rename.test.js` shows the pattern.
 
+## License
+
+The application source is available under the MIT License. See [LICENSE](LICENSE). Third-party asset notices and their license files are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 <p align="center"><sub>A jevplay.games game · Steward: CompleteTech LLC · MIT licensed<br>
 Not an official TypeSafe AI publication; the pink, ink and pixel-window styling is a nod to <a href="https://typesafe.ai">typesafe.ai</a>. Jev, System One and TypeSafe are their respective owners' names.</sub></p>
+
+<!-- showcase:credit:start -->
+<!-- generated-by: github-showcase-skill v=1.0.0 std=ct-std-v1 -->
+<p align="center"><sub>README styled with <a href="https://github.com/CompleteTech-Skills/github-showcase-skill">github-showcase-skill</a> by CompleteTech LLC · <a href="https://github.com/CompleteTech-Skills/github-showcase-skill#quick-start">Get the skill</a></sub></p>
+<!-- showcase:credit:end -->
+
+<!-- showcase:footer:start -->
+<p align="center">
+  <a href="https://www.complete.tech">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/CompleteTech-Skills/github-showcase-skill/main/assets/brand/logo-dark.png">
+      <img src="https://raw.githubusercontent.com/CompleteTech-Skills/github-showcase-skill/main/assets/brand/logo.png" alt="CompleteTech LLC" width="200">
+    </picture>
+  </a>
+  <br>
+  Built by <a href="https://www.complete.tech">CompleteTech LLC</a> · Innovation at Every Integration
+</p>
+<!-- showcase:footer:end -->

@@ -1,0 +1,81 @@
+{
+ "config_sha256": "49c38d02734507c6293afc1c3f4fec704969d03c9bd1df4b1661dd924e1b857a",
+ "fingerprint": "dc31f36a3c92d750a2daa680399086544a7c25f0803dfefd19daa7774fa63a0c",
+ "inputs": {
+  "description": "Typecheckers: play American checkers against Jev at jevplay.games.",
+  "icon_sha256": null,
+  "language": "JavaScript",
+  "license": "MIT",
+  "override_sha256": null,
+  "owner": "jevplay-games",
+  "repo": "jev-checkers-analytics",
+  "topics": [
+   "browser-game",
+   "checkers",
+   "cloudflare-workers",
+   "javascript",
+   "jev",
+   "typesafe"
+  ],
+  "type": "game",
+  "visibility": "public"
+ },
+ "outputs": {
+  "banner.png": {
+   "bytes": 84280,
+   "chips": [
+    {
+     "box": [
+      520,
+      256.4,
+      117.1,
+      38
+     ],
+     "kind": "attr",
+     "source": "manifest",
+     "text": "Node 22+"
+    },
+    {
+     "box": [
+      649.1,
+      256.4,
+      91.6,
+      38
+     ],
+     "kind": "attr",
+     "source": "readme",
+     "text": "Offline"
+    },
+    {
+     "box": [
+      752.7,
+      256.4,
+      63.6,
+      38
+     ],
+     "kind": "attr",
+     "source": "license",
+     "text": "MIT"
+    }
+   ],
+   "fingerprint": "dc31f36a3c92d750a2daa680399086544a7c25f0803dfefd19daa7774fa63a0c",
+   "icon_source": "family-wordmark",
+   "px": [
+    2560,
+    720
+   ],
+   "repository_id": 1380948005,
+   "scale": 2,
+   "sha256": "5d7956a80135db3e3729b1df6c6862a04f117a81d9aed81680a39a516f38a462"
+  },
+  "card.svg": {
+   "bytes": 15299,
+   "fingerprint": "dc31f36a3c92d750a2daa680399086544a7c25f0803dfefd19daa7774fa63a0c",
+   "repository_id": 1380948005,
+   "sha256": "e86adfd451f8d98f628dd88875f2c4cbf75b929111e9806be6f0e623264c7fff"
+  }
+ },
+ "schema": 1,
+ "skill_version": "1.0.0",
+ "standard": "ct-std-v1"
+}
