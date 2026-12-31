@@ -207,6 +207,7 @@ tests/                  node:test suites (+ tests/browser for Playwright)
 docs/                   architecture, API, analytics, deployment, security, validation
 reports/                captured test, browser and benchmark output
 wrangler.jsonc          Cloudflare Worker, routes, D1 binding
+wrangler.live.jsonc     The Worker that serves checkers.jevplay.games until the rename cutover
 ```
 
 ## Documentation

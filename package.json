@@ -16,6 +16,7 @@
     "bench": "node --env-file-if-exists=.env bench/run.mjs",
     "verify": "node scripts/verify-replay.mjs",
     "deploy": "wrangler deploy",
+    "deploy:live": "wrangler deploy -c wrangler.live.jsonc",
     "cf:dev": "wrangler dev",
     "db:local": "wrangler d1 migrations apply checkers --local",
     "db:remote": "wrangler d1 migrations apply checkers --remote",
