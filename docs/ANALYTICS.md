@@ -98,6 +98,8 @@ The operator endpoint accepts a private Bearer token and a 1–90-day range. It 
 
 Optional HTTP logging writes sanitized request ID/status/method/duration to the hosting console when enabled. It is not a persistent request-level dashboard or guaranteed complete network log. HTTP route/query/body/IP/cookie content is omitted.
 
+Reports across many games, the per-turn log and the evidence file are described in [REPORTS.md](REPORTS.md). They add no stored data.
+
 ## Retention and privacy
 
 No third-party analytics script, session recording, keystrokes, chat text, or browser IP capture is implemented. Hosting/CDN/provider infrastructure can have its own logs outside this application's control.

@@ -19,6 +19,12 @@ Environment: Node v22.16.0, Python 3.13.5, Chromium 144.0.7559.96 on Debian/Linu
 
 The coverage run reports 97.63% lines, 88.48% branches, and 96.46% functions across the Node-instrumented file set. This includes test files and is **not** whole-product coverage: it excludes unexecuted browser/deployment code and says nothing by itself about live service correctness. Consult the per-file report, not only the aggregate.
 
+## Reports update, 2026-12-22
+
+`npm test`: **147 passed, 0 failed**, Node v22 on Linux, provider and Discord as fixtures. New suites: `tests/reports.test.js` (totals, filters, scopes, privacy), `tests/evidence.test.js` (turn log, older records, evidence allowlist) and `tests/reports-page.test.js` (the page script against the real Worker handler in a stand-in document).
+
+Not run for this update: any browser, so layout, scrolling, native focus and the Playwright specs are unproven; production D1; live Jev or Discord. The captured files in `reports/` and the screenshots predate it.
+
 ## What the Node suite exercises
 
 - Mandatory capture, all complete capture choices, short kings, promotion termination, returning king paths, illegal action rejection, exact starting moves, repetition/no-progress conditions, immutability, serialization, and seeded trajectory invariants.
