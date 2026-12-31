@@ -14,7 +14,7 @@ export function compareBalanced(a,b){
   else if(da!==db)return da?-1:1;
   return b.games-a.games||b.wins-a.wins||(a.id<b.id?-1:a.id>b.id?1:0);
 }
-function communityWhere(scope,session){
+export function communityWhere(scope,session){
   assert(['world','server','channel'].includes(scope),400,'Unknown leaderboard scope');
   if(scope==='world')return {sql:'',args:[]};
   const context=session?.context_json?JSON.parse(session.context_json):null;

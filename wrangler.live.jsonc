@@ -1,0 +1,15 @@
+// What serves checkers.jevplay.games until the Typecheckers cutover (docs/DEPLOYMENT.md). Delete it after the cutover.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "jev-checkers",
+  "main": "server/worker.js",
+  "routes": [{ "pattern": "checkers.jevplay.games", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "compatibility_date": "2026-09-22",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "single-page-application" },
+  "d1_databases": [{ "binding": "DB", "database_name": "checkers", "database_id": "1dcc855c-1fe8-4f31-914b-35b161d2726d", "migrations_dir": "migrations" }],
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": { "APP_ORIGIN": "https://checkers.jevplay.games", "BUILD_ID": "source-release-1.0.0", "GLOBAL_DAILY_MATCH_LIMIT": "200", "LOG_REQUESTS": "false" },
+  "observability": { "enabled": false }
+}

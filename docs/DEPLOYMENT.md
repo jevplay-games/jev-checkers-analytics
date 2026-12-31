@@ -20,6 +20,14 @@ The game was renamed from Checkers to Typecheckers. `typecheckers.jevplay.games`
 - **D1.** The database keeps its name `checkers` and its id (owner decision 2026-10-14). Nothing is recreated or migrated. Existing rows keep `gameId:"checkers"` in `manifest_json`; leaderboards do not filter on `gameId`, so standings carry over. The npm `db:*` scripts still name `checkers`.
 - **Cutover.** When the owner approves, add a 301 from `checkers.jevplay.games/*` to `https://typecheckers.jevplay.games/*` that keeps the path and query (a Cloudflare redirect rule, or keep the old custom domain on this Worker and redirect there), then drop `LEGACY_APP_ORIGINS`. Sessions are host-scoped `__Host-` cookies, so players signed in on the old host sign in again on the new one. Browser storage is per-origin: a practice match or local history saved on the old host does not follow the redirect.
 
+## Live state on 2026-12-31
+
+The rename above has not happened on Cloudflare. `checkers.jevplay.games` is served by the Worker **`jev-checkers`**; `jev-typecheckers` and `typecheckers.jevplay.games` do not exist. Do not run `wrangler deploy` or `npm run deploy` with the committed `wrangler.jsonc` before the cutover: it would create a second Worker without secrets and claim the live hostname. Until then, deploy with `npm run deploy:live`, which uses `wrangler.live.jsonc` (Worker `jev-checkers`, only the `checkers.jevplay.games` route). First, in the copy you deploy, put the live hostname in the `og:url`, `og:image` and `twitter:image` tags of `index.html`: `sed -i 's#https://typecheckers\.jevplay\.games/#https://checkers.jevplay.games/#g' public/index.html`. Delete `wrangler.live.jsonc` and the script after the cutover.
+
+Unknown paths outside `/api/` return the app with status 200 (`not_found_handling`), so Google Analytics counts them as page views under that path. Filter them out in reports.
+
+Rollback for the Google Tag Manager release: `wrangler rollback b5fc9957-35e7-4adf-8161-71fe54f02d45 --name jev-checkers` returns to the version live before it (built from `ea9b38c`). To stop only the tag, remove the `site-tags.js` script tag from `public/index.html` and deploy; the events then go nowhere.
+
 ## Continuous deployment to GoDaddy
 
 `.github/workflows/deploy.yml` runs `npm test` on every pull request and push. On a push to `main` (or **Run workflow**) it then zips the committed tree with `git archive` and `scripts/godaddy-deploy.js` uploads it through the GoDaddy Hosting API (`https://api.godaddy.com/v1/hosting`), waits for the import, and deploys it to the published app `NODEJS-spaazpgra4`. A failed test, import or build stops the run and leaves the live app unchanged.
