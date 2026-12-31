@@ -102,10 +102,32 @@ Reports across many games, the per-turn log and the evidence file are described 
 
 ## Retention and privacy
 
-No third-party analytics script, session recording, keystrokes, chat text, or browser IP capture is implemented. Hosting/CDN/provider infrastructure can have its own logs outside this application's control.
+Google Analytics is the only third-party analytics script; [below](#google-analytics) lists what it is sent. No session recording, keystrokes, chat text, or browser IP capture is implemented. Hosting/CDN/provider infrastructure can have its own logs outside this application's control.
 
 Optional browser-telemetry rows are deleted after seven days by maintenance. Sessions expire after seven days; short grants expire after ten minutes, with expired grant rows later cleaned up. Community read proof lasts at most fifteen minutes from the signed interaction. Expired quotas are cleaned up.
 
 Authoritative matches, game events, and server/provider operations are retained until an operator applies an explicit retention policy. They are **not automatically deleted in this release**. Backups, account erasure workflow, and data-access policy require operator decisions before public launch. Do not delete active-game provider evidence needed for final verification. Keep exports for records that must outlive deployment retention.
 
 The application does not claim exhaustive measurement of human thought, model hidden reasoning, actual invoice charges, external assistance, or continuous Discord permission state.
+
+## Google Analytics
+
+`public/site-tags.js` loads Google Tag Manager container `GTM-PK3C7KPB` (GA4 stream `G-19T2RGVVGZ`), which all jevplay.games sites share. The container ID is set only there. It runs only on `checkers.jevplay.games`: not on local runs, other hosts or in a Discord Activity (`?frame_id=`). A new public hostname has to be added to that file.
+
+- Consent defaults come first. Advertising signals are denied everywhere. Analytics storage is denied in the EU, Iceland, Liechtenstein, Norway, the United Kingdom and Switzerland, and granted elsewhere. There is no consent banner.
+- The page address is sent as origin, path and `utm_*` parameters only, because a launch link carries a one-time token. The referrer is origin and path for this site, and origin only for others.
+- There is no `<noscript>` frame: the game needs JavaScript, and the frame would bypass the host check.
+- The content security policy in `server/util.js` allows the Google hosts except on Activity pages.
+
+`public/track.js` sends the events. Every push sets every parameter, `undefined` where it does not apply. `game_name` is always `checkers`.
+
+| Event | Sent when | Parameters |
+|---|---|---|
+| `page_view` | Once per page load, by the Google tag | |
+| `game_start` | The player's first move in a match is recorded, not when the page opens a match by itself | `game_name`, `opponent` (`jev`, `local`), `difficulty` (`easy`, `normal`, `hard`, `jev`), `ranked` |
+| `game_finish` | A match with a player move is final | As above, and `result`: `win`, `loss`, `draw`, `resigned`, `expired` (missed turn deadline), `no_contest` |
+| `login` | Return from a Discord sign-in started in the same tab | `game_name`, `method` (`Discord`) |
+| `select_content` | The visitor opens Reports or another report tab | `game_name`, `content_type` (`report`), `content_id` (the tab) |
+| `export_data` | The analytics ZIP was built and its download started | `game_name`, `export_format` (`zip`) |
+
+A match resumed after its first move sends only its finish. A match already over when the page first sees it sends nothing. Names, Discord IDs, match and session IDs, moves and tokens are never sent.

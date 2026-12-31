@@ -38,10 +38,13 @@ export async function rate(env,bucket,limit,seconds) {
 }
 // Discord shows an Activity inside its own iframe. Only a page loaded with Discord's frame_id may be framed, and only by Discord.
 export const ACTIVITY_FRAME_ANCESTORS='frame-ancestors https://discord.com https://ptb.discord.com https://canary.discord.com';
+// Google Tag Manager and Google Analytics, for public/site-tags.js. An Activity page loads neither, so its policy stays closed.
+const GOOGLE_TAGS='https://www.googletagmanager.com',GOOGLE_ANALYTICS='https://*.google-analytics.com';
 export function secureHeaders(response,requestIdValue,framable=false) {
   const headers=new Headers(response.headers);
   headers.set('x-content-type-options','nosniff');headers.set('referrer-policy','no-referrer');
-  const csp="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+  const tags=framable?'':` ${GOOGLE_TAGS}`,analytics=framable?'':` ${GOOGLE_TAGS} ${GOOGLE_ANALYTICS}`;
+  const csp=`default-src 'self'; script-src 'self'${tags}; style-src 'self'; img-src 'self' data:${analytics}; connect-src 'self'${analytics}; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`;
   headers.set('content-security-policy',framable?csp.replace("frame-ancestors 'none'",ACTIVITY_FRAME_ANCESTORS):csp);
   if(framable)headers.delete('x-frame-options');
   headers.set('permissions-policy','camera=(), microphone=(), geolocation=()');headers.set('x-request-id',requestIdValue);

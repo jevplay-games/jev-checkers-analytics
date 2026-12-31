@@ -5,6 +5,7 @@ import { analyzeReplay,toCSV,flatEvents,materialSeries,mobilitySeries,opponentNa
 import { makeZip } from './lib/zip.js';
 import { chart,number,plural } from './lib/chart.js';
 import { createReports } from './reports.js';
+import { track,trackMatch,loginStarted,loginSettled } from './track.js';
 import { ACTIVE_KEY,HISTORY_KEY,LAUNCH_KEY,FLAGS_KEY,migrateStorage } from './lib/storage.js';
 const $=id=>document.getElementById(id);
 const ms=n=>Number.isFinite(n)?n>=1000?`${(n/1000).toFixed(2)} s`:`${Math.round(n)} ms`:'—';
@@ -106,7 +107,18 @@ function renderGame(){
     $('factor-list').append(element('p',e.source==='jev'?`Model: ${e.model}. Certainty values are not win probabilities.`:'No model call was used for this decision.','small muted'));
   }else{$('selected-action').textContent='—';$('search-depth').textContent='—';$('decision-time').textContent='—';$('search-nodes').textContent='—';}
   $('play-turn').hidden=!canMove();
-  telemetry('board_render',performance.now()-start);
+  telemetry('board_render',performance.now()-start);trackGame();
+}
+/** The result for analytics, once it is final: a server match is still being checked while it is verifying. */
+function finalResult(){
+  const outcome=currentOutcome();if(!outcome||active.status==='verifying')return undefined;
+  if(active.status==='void'||outcome.reason==='service_failure')return 'no_contest';
+  if(outcome.reason==='abandoned')return 'expired';if(outcome.reason==='resign')return 'resigned';
+  return outcome.winner===null?'draw':outcome.winner===active.humanSide?'win':'loss';
+}
+// Red moves first, so a player with the white pieces has moved once two moves are on the board.
+function trackGame(){
+  if(active)trackMatch(active.id,{moved:state.ply>=(active.humanSide==='red'?1:2),result:finalResult(),opponent:active.opponent,difficulty:active.difficulty,ranked:active.mode==='ranked'});
 }
 function selectSquare(sq){
   if(!canMove())return;const legal=getLegalActions(state);
@@ -255,7 +267,7 @@ async function exportAnalytics(){
       'events.ndjson':r.events.map(e=>JSON.stringify(e)).join('\n')+'\n','operations.ndjson':operations.map(e=>JSON.stringify(e)).join('\n')+'\n',
       'heatmaps.json':JSON.stringify(a.heatmaps,null,2),
       'README.txt':'Typecheckers analytics export (jevplay.games)\nAll recorded turns, with no sampling.\nVerify replay.json using the source package: npm run verify -- replay.json\nCSV string fields are escaped against spreadsheet formula injection.\nTrust: hash integrity is not a signature or proof of official score provenance.\nHuman elapsed time may include network delay and time away.\nProvider certainty and heuristic values are not win probabilities.\nMissing usage/cost stays unknown. Operations are available only for owned server records.\n'};
-    const blob=makeZip(files),url=URL.createObjectURL(blob),link=element('a');link.href=url;link.download=`typecheckers-analytics-${r.manifest.matchId}.zip`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notice(null);
+    const blob=makeZip(files),url=URL.createObjectURL(blob),link=element('a');link.href=url;link.download=`typecheckers-analytics-${r.manifest.matchId}.zip`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notice(null);track('export_data',{export_format:'zip'});
   }catch(error){notice(`Export failed: ${error.message}`);}finally{$('export').disabled=false;}
 }
 async function importReplay(file){
@@ -278,6 +290,9 @@ function showTab(name){activeTab=name;for(const tab of document.querySelectorAll
   $('match-bar').hidden=TABS.indexOf(name)<3;if(!reportsOpen())return;
   if(location.hash!==`#reports/${name}`)try{history.replaceState(null,'',`#reports/${name}`);}catch{} // some embedded frames refuse it
   if(name==='leaderboard')loadLeaderboard();reports.open(name);}
+/** A report the visitor opened. showTab also runs by itself, so it does not send this. */
+const trackReport=name=>track('select_content',{content_type:'report',content_id:name});
+function chooseTab(name){const changed=name!==activeTab;showTab(name);if(changed)trackReport(name);}
 // Play and Reports are two views of one page. Switching only hides one of them: the game, its polling and a half-made
 // move carry on. The address keeps the view, so Back, reload and a shared link all land in the right place.
 const scrolled={play:0,reports:0};let view='play';
@@ -313,7 +328,7 @@ async function bootstrap(){
     catch(error){notice(`Could not sign in through Discord. ${error.message}`);}
   }
   try{
-    const result=await api('/api/me');serverOnline=true;account=result.user;csrfToken=result.csrf;capabilities=result.capabilities;
+    const result=await api('/api/me');serverOnline=true;account=result.user;csrfToken=result.csrf;capabilities=result.capabilities;loginSettled(!!account);
     $('connection').textContent=capabilities.jev?'Jev connected':'LOCAL READY';
     if(result.activeMatchId){serverActiveId=result.activeMatchId;offerResume(serverActiveId);}
     const pending=sessionStorage.getItem(LAUNCH_KEY);
@@ -367,11 +382,12 @@ $('board').addEventListener('keydown',event=>{
   event.preventDefault();const buttons=[...$('board').querySelectorAll('button')],i=buttons.indexOf(document.activeElement),next=buttons[Math.max(0,Math.min(buttons.length-1,i+directions[event.key]))];
   buttons.forEach(b=>b.tabIndex=-1);next.tabIndex=0;next.focus();
 });
-for(const tab of document.querySelectorAll('[data-tab]')){tab.onclick=()=>showTab(tab.dataset.tab);tab.onkeydown=event=>{
-  if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const tabs=[...document.querySelectorAll('[data-tab]')],i=tabs.indexOf(tab),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(i+(event.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;showTab(tabs[next].dataset.tab);tabs[next].focus();};}
+for(const tab of document.querySelectorAll('[data-tab]')){tab.onclick=()=>chooseTab(tab.dataset.tab);tab.onkeydown=event=>{
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const tabs=[...document.querySelectorAll('[data-tab]')],i=tabs.indexOf(tab),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(i+(event.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length;chooseTab(tabs[next].dataset.tab);tabs[next].focus();};}
 $('replay-slider').oninput=renderReplay;$('event-filter').oninput=renderEvents;
 $('verify').onclick=verify;$('export').onclick=exportAnalytics;$('import-replay').onchange=()=>importReplay($('import-replay').files[0]);
 $('refresh-leaderboard').onclick=()=>loadLeaderboard();$('leaderboard-scope').onchange=$('leaderboard-difficulty').onchange=()=>loadLeaderboard();$('leaderboard-more').onclick=()=>loadLeaderboard(true);$('view-current').onclick=()=>{clearViewing();renderAnalytics();};
+$('login').addEventListener('click',loginStarted);$('view-reports').addEventListener('click',()=>{if(view!=='reports')trackReport(activeTab);});
 document.addEventListener('visibilitychange',()=>telemetry('visibility_change',performance.now()));
 const reports=createReports({clearRanking,$,element,table,chart,api,ms,moveName,label,sideName,drawBoard,online:()=>serverOnline,
   deviceMatches:()=>stored(HISTORY_KEY,[]),readFlags:()=>stored(FLAGS_KEY,[]),writeFlags:flags=>store(FLAGS_KEY,flags),
